@@ -1,0 +1,46 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ed="clr-namespace:Oxide.Patcher.App.ViewModels.Hooks;assembly=Oxide.Patcher.App"
+                    xmlns:edCode="clr-namespace:Oxide.Patcher.App.ViewModels.Code;assembly=Oxide.Patcher.App"
+                    xmlns:edShell="clr-namespace:Oxide.Patcher.App.ViewModels.Shell;assembly=Oxide.Patcher.App"
+                    xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Hooks"
+                    xmlns:viewsCode="clr-namespace:Oxide.Patcher.Desktop.Views.Code"
+                    xmlns:viewsProjects="clr-namespace:Oxide.Patcher.Desktop.Views.Projects">
+  <!--
+    The view of each editor tab, chosen by the type of the tab's editor view-model (EditorTabTemplateSelector looks it up in the resources of the window).
+    A content whose type has no template gets the fallback.
+  -->
+  <DataTemplate DataType="{x:Type ed:SimpleHookEditorViewModel}">
+    <views:HookEditorTabView SaveCommand="{Binding DataContext.SaveCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+      <views:SimpleHookEditorView />
+    </views:HookEditorTabView>
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type ed:ModifyHookEditorViewModel}">
+    <views:HookEditorTabView SaveCommand="{Binding DataContext.SaveCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+      <views:ModifyHookEditorView />
+    </views:HookEditorTabView>
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type ed:InitOxideHookViewModel}">
+    <views:HookEditorTabView SaveCommand="{Binding DataContext.SaveCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+      <views:InitOxideHookView />
+    </views:HookEditorTabView>
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type edCode:MethodCodeViewModel}">
+    <viewsCode:MethodTabView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type edCode:TypeInfoViewModel}">
+    <viewsCode:TypeTabView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type edShell:ProjectSettingsViewModel}">
+    <viewsProjects:ProjectSettingsView />
+  </DataTemplate>
+
+  <DataTemplate x:Key="EditorTab.Fallback">
+    <TextBlock Margin="18,16" Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Text="This tab has no editor view." />
+  </DataTemplate>
+</ResourceDictionary>

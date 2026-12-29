@@ -1,0 +1,68 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Code.CodeBrowserView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters"
+             xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Code">
+  <!--
+    The browser of the game's code (CodeBrowserViewModel): the search box (Ctrl+K focuses it), the switch for what the compiler made and the reload button, then the tree, or the
+    results while something is searched for. Nothing is read until the view is first shown.
+  -->
+  <UserControl.Resources>
+    <conv:EmptyToCollapsedConverter x:Key="EmptyToCollapsed" />
+    <conv:BlankTextToVisibilityConverter x:Key="WhenBlank" />
+  </UserControl.Resources>
+  <DockPanel Background="{DynamicResource Brush.Panel}">
+    <Grid DockPanel.Dock="Top" Margin="10,10,10,6">
+      <TextBox x:Name="SearchBox"
+               Padding="30,6,8,6"
+               AutomationProperties.Name="Search the game's code"
+               PreviewKeyDown="OnSearchKeyDown"
+               Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+      <TextBlock Margin="10,0,0,0"
+                 HorizontalAlignment="Left"
+                 VerticalAlignment="Center"
+                 IsHitTestVisible="False"
+                 FontFamily="{DynamicResource Font.Icons}"
+                 Foreground="{DynamicResource Brush.TextMuted}"
+                 Text="&#xE721;" />
+      <TextBlock Margin="30,0,0,0"
+                 VerticalAlignment="Center"
+                 IsHitTestVisible="False"
+                 Foreground="{DynamicResource Brush.TextMuted}"
+                 Text="Search types and members"
+                 Visibility="{Binding Text, ElementName=SearchBox, Converter={StaticResource WhenBlank}, ConverterParameter=empty}" />
+    </Grid>
+
+    <Grid DockPanel.Dock="Top" Margin="10,0,6,6">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <CheckBox Grid.Column="0"
+                AutomationProperties.Name="Show compiler-generated"
+                Content="Show compiler-generated"
+                IsChecked="{Binding ShowCompilerGenerated, Mode=TwoWay}" />
+      <Button Grid.Column="1"
+              VerticalAlignment="Center"
+              AutomationProperties.Name="Refresh the code"
+              Command="{Binding RefreshCommand}"
+              Content="&#xE72C;"
+              Style="{DynamicResource Style.Button.Icon}"
+              ToolTip="Read the game folder again" />
+    </Grid>
+
+    <Border DockPanel.Dock="Bottom"
+            Padding="12,5"
+            BorderBrush="{DynamicResource Brush.Border}"
+            BorderThickness="0,1,0,0"
+            Visibility="{Binding Notice, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}">
+      <TextBlock FontSize="12" Foreground="{DynamicResource Brush.Info}" Text="{Binding Notice, Mode=OneWay}" TextWrapping="Wrap" />
+    </Border>
+
+    <Grid>
+      <views:CodeTreeView Visibility="{Binding Text, ElementName=SearchBox, Converter={StaticResource WhenBlank}}" />
+      <views:CodeSearchResultsView x:Name="Results" KeyDown="OnResultsKeyDown" Visibility="{Binding Text, ElementName=SearchBox, Converter={StaticResource WhenBlank}, ConverterParameter=text}" />
+    </Grid>
+  </DockPanel>
+</UserControl>

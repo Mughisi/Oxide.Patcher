@@ -1,0 +1,284 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Hooks.ModifyHookEditorView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="clr-namespace:Oxide.Patcher.Desktop.Behaviors"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters"
+             xmlns:editing="clr-namespace:Oxide.Patcher.App.Editing;assembly=Oxide.Patcher.App"
+             xmlns:ed="clr-namespace:Oxide.Patcher.App.ViewModels.Hooks;assembly=Oxide.Patcher.App"
+             xmlns:model="clr-namespace:Oxide.Patcher.Models;assembly=Oxide.Patcher.Core"
+             xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Hooks"
+             xmlns:viewsControls="clr-namespace:Oxide.Patcher.Desktop.Controls"
+             behaviors:CommitOn.Editor="{Binding}">
+  <!--
+    The editor of a Modify (IL) hook (ModifyHookEditorViewModel) as cards: "Where", "In scope here", "Instructions inserted" and "Hook", with the errors under them.
+    Branch operands are positions and are not renumbered when the list of instructions changes shape; a banner warns of it.
+    "Replace this instruction" (a button on an IL row) asks here before it throws instructions away.
+  -->
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="../EnumTemplates.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <conv:InvertBoolConverter x:Key="Invert" />
+      <conv:EqualsToVisibilityConverter x:Key="EqualsToVisibility" />
+      <conv:WholeNumberErrorConverter x:Key="WholeNumberError" />
+      <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+      <conv:EmptyToCollapsedConverter x:Key="EmptyToCollapsed" />
+
+      <!--
+        One instruction. The commands come from the editor, the data context of the view. The list of opcodes must not be bound through the view: when the view is taken down,
+        such a list goes empty first and the box writes an empty text into the row.
+      -->
+      <DataTemplate x:Key="InstructionRow" DataType="{x:Type ed:InstructionRowViewModel}">
+        <Border Margin="0,0,0,6"
+                Padding="6"
+                Background="{DynamicResource Brush.Strip}"
+                BorderBrush="{DynamicResource Brush.Border}"
+                BorderThickness="1"
+                CornerRadius="6">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <!-- One line; in a narrow column the buttons stay with the position and the choices go below, so that the operand type is read whole. -->
+            <viewsControls:InstructionHeadPanel>
+              <TextBlock MinWidth="20"
+                         Margin="0,0,6,0"
+                         VerticalAlignment="Center"
+                         Foreground="{DynamicResource Brush.TextMuted}"
+                         Style="{DynamicResource Style.Text.Mono}"
+                         Text="{Binding Index, Mode=OneWay}" />
+              <Grid MinWidth="224">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="1.15*" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ComboBox Margin="0,0,6,0"
+                          AutomationProperties.Name="{Binding Index, Mode=OneWay, StringFormat='Opcode of instruction {0}'}"
+                          behaviors:CommitOn.Triggers="LostFocus, Enter, Changed, BeforeSave"
+                          FontFamily="{DynamicResource Font.Mono}"
+                          FontSize="12"
+                          IsEditable="True"
+                          IsEnabled="{Binding DataContext.IsReadOnly, Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Invert}}"
+                          ItemsSource="{x:Static editing:HookEdits.KnownOpCodes}"
+                          Text="{Binding OpCode, UpdateSourceTrigger=PropertyChanged}"
+                          ToolTip="{Binding OpCode, Mode=OneWay}" />
+                <ComboBox Grid.Column="1"
+                          Margin="0,0,4,0"
+                          AutomationProperties.Name="{Binding Index, Mode=OneWay, StringFormat='Operand type of instruction {0}'}"
+                          behaviors:CommitOn.Triggers="Changed"
+                          FontSize="12"
+                          IsEnabled="{Binding DataContext.IsReadOnly, Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Invert}}"
+                          ItemTemplate="{StaticResource EnumChoice}"
+                          ItemsSource="{conv:EnumValues {x:Type model:OpType}}"
+                          SelectedItem="{Binding OpType}"
+                          ToolTip="The kind of operand" />
+              </Grid>
+              <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                <Button AutomationProperties.Name="{Binding Index, Mode=OneWay, StringFormat='Move instruction {0} up'}"
+                        Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}"
+                        Content="&#xE70E;"
+                        Style="{DynamicResource Style.Button.Icon}"
+                        ToolTip="Move up" />
+                <Button AutomationProperties.Name="{Binding Index, Mode=OneWay, StringFormat='Move instruction {0} down'}"
+                        Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}"
+                        Content="&#xE70D;"
+                        Style="{DynamicResource Style.Button.Icon}"
+                        ToolTip="Move down" />
+                <Button AutomationProperties.Name="{Binding Index, Mode=OneWay, StringFormat='Duplicate instruction {0}'}"
+                        Command="{Binding DataContext.DuplicateCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}"
+                        Content="&#xE8C8;"
+                        Style="{DynamicResource Style.Button.Icon}"
+                        ToolTip="Duplicate" />
+                <Button AutomationProperties.Name="{Binding Index, Mode=OneWay, StringFormat='Remove instruction {0}'}"
+                        Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                        CommandParameter="{Binding}"
+                        Content="&#xE74D;"
+                        Style="{DynamicResource Style.Button.Icon}"
+                        ToolTip="Remove" />
+              </StackPanel>
+            </viewsControls:InstructionHeadPanel>
+
+            <DockPanel Grid.Row="1" Margin="26,6,0,0" Visibility="{Binding ShowsOperand, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+              <CheckBox VerticalAlignment="Center"
+                        Margin="8,0,0,0"
+                        MinWidth="0"
+                        AutomationProperties.Name="{Binding Index, Mode=OneWay, StringFormat='Instruction {0} refers to an inserted instruction'}"
+                        behaviors:CommitOn.Triggers="Changed"
+                        Content="new"
+                        DockPanel.Dock="Right"
+                        IsChecked="{Binding ReferencesNewInstruction}"
+                        IsEnabled="{Binding DataContext.IsReadOnly, Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Invert}}"
+                        ToolTip="The operand is the position of an instruction in this list, not an instruction of the method."
+                        Visibility="{Binding OpType, Converter={StaticResource EqualsToVisibility}, ConverterParameter={x:Static model:OpType.Instruction}}" />
+              <TextBox AutomationProperties.Name="{Binding Index, Mode=OneWay, StringFormat='Operand of instruction {0}'}"
+                       behaviors:CommitOn.Triggers="LostFocus, Enter, BeforeSave"
+                       FontFamily="{DynamicResource Font.Mono}"
+                       FontSize="12"
+                       IsReadOnly="{Binding DataContext.IsReadOnly, Mode=OneWay, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                       Text="{Binding Operand, UpdateSourceTrigger=PropertyChanged}" />
+            </DockPanel>
+
+            <TextBlock Grid.Row="2"
+                       Margin="26,4,0,0"
+                       AutomationProperties.Name="{Binding Index, Mode=OneWay, StringFormat='Operand hint of instruction {0}'}"
+                       FontFamily="{DynamicResource Font.Mono}"
+                       FontSize="11"
+                       Foreground="{DynamicResource Brush.TextMuted}"
+                       Text="{Binding OperandHint, Mode=OneWay}"
+                       TextWrapping="Wrap">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding OperandHint}" Value="{x:Null}">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+          </Grid>
+        </Border>
+      </DataTemplate>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <ScrollViewer x:Name="Scroll" Background="{DynamicResource Brush.Panel}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <Grid Margin="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="640" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <views:WhereCardView Margin="0,0,0,12">
+          <views:WhereCardView.Footer>
+            <WrapPanel Margin="0,10,0,0">
+              <TextBlock Margin="0,0,8,0" VerticalAlignment="Center" FontSize="12" Text="Original instructions removed" />
+              <StackPanel Orientation="Horizontal">
+                <Button VerticalAlignment="Center"
+                        AutomationProperties.Name="Remove one fewer"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        Command="{Binding DecreaseRemovedCommand}"
+                        Content="&#xE738;"
+                        Style="{DynamicResource Style.Button.Icon}"
+                        ToolTip="Remove one instruction fewer" />
+                <TextBox Width="56"
+                         Margin="4,0"
+                         AutomationProperties.Name="Remove count"
+                         behaviors:CommitOn.Triggers="LostFocus, Enter, BeforeSave"
+                         Style="{DynamicResource Style.TextBox.PlainNumber}"
+                         IsReadOnly="{Binding IsReadOnly, Mode=OneWay}"
+                         AutomationProperties.HelpText="{Binding (Validation.HasError), RelativeSource={RelativeSource Self}, Mode=OneWay, Converter={StaticResource WholeNumberError}}"
+                         Validation.ErrorTemplate="{DynamicResource Template.Validation.WholeNumber}"
+                         Text="{Binding RemoveCountText, UpdateSourceTrigger=PropertyChanged}"
+                         TextAlignment="Center"
+                         ToolTip="How many original instructions are removed at the injection index." />
+                <Button VerticalAlignment="Center"
+                        AutomationProperties.Name="Remove one more"
+                        BorderBrush="{DynamicResource Brush.Border}"
+                        Command="{Binding IncreaseRemovedCommand}"
+                        Content="&#xE710;"
+                        Style="{DynamicResource Style.Button.Icon}"
+                        ToolTip="Remove one instruction more" />
+              </StackPanel>
+            </WrapPanel>
+          </views:WhereCardView.Footer>
+        </views:WhereCardView>
+
+        <views:ScopeCardView Margin="0,0,0,12" />
+
+        <HeaderedContentControl Margin="0,0,0,12" Header="INSTRUCTIONS INSERTED" Style="{DynamicResource Style.HeaderedContentControl.Card}">
+          <StackPanel IsEnabled="{Binding IsDetached, Mode=OneWay, Converter={StaticResource Invert}}">
+            <Border x:Name="ReplaceQuestionBanner"
+                    AutomationProperties.Name="Replace question"
+                    IsVisibleChanged="OnReplaceQuestionVisibleChanged"
+                    Style="{DynamicResource Style.Border.Banner.Info}"
+                    Visibility="{Binding ReplaceQuestion, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}">
+              <Border.InputBindings>
+                <KeyBinding Key="Escape" Command="{Binding KeepInstructionsCommand}" />
+              </Border.InputBindings>
+              <StackPanel>
+                <TextBlock FontWeight="SemiBold" Text="{Binding ReplaceQuestion, Mode=OneWay}" TextWrapping="Wrap" />
+                <WrapPanel Margin="0,8,0,0" HorizontalAlignment="Right">
+                  <Button x:Name="KeepButton" AutomationProperties.Name="Keep them" Command="{Binding KeepInstructionsCommand}" Content="Keep them" />
+                  <Button Margin="6,0,0,0" AutomationProperties.Name="Replace" Command="{Binding ConfirmReplaceCommand}" Content="Replace" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+            <TextBlock Margin="0,0,0,8"
+                       AutomationProperties.LiveSetting="Polite"
+                       AutomationProperties.Name="Replace message"
+                       Foreground="{DynamicResource Brush.Info}"
+                       Text="{Binding Message, Mode=OneWay}"
+                       TextWrapping="Wrap"
+                       Visibility="{Binding Message, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}" />
+
+            <!-- The warning of the view-model: shown only while it has one. -->
+            <Grid>
+              <Grid.Style>
+                <Style TargetType="Grid">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding BranchWarning}" Value="{x:Null}">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Grid.Style>
+              <Border AutomationProperties.Name="Branch warning" Style="{DynamicResource Style.Border.Banner.Warning}">
+                <StackPanel>
+                  <TextBlock FontWeight="SemiBold" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Text="{Binding BranchWarning, Mode=OneWay}" />
+                  <TextBlock Margin="0,2,0,0" Style="{DynamicResource Style.Text.Muted}" TextWrapping="Wrap" Text="Check the operands of the branch instructions: those marked &quot;new&quot; are positions in the list below, the others count instructions in the method." />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <ItemsControl AutomationProperties.Name="Instructions"
+                          Focusable="False"
+                          ItemTemplate="{StaticResource InstructionRow}"
+                          ItemsSource="{Binding Instructions}" />
+            <TextBlock Margin="0,0,0,8" Text="No instructions yet. The hook inserts nothing until you add one." TextWrapping="Wrap">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Instructions.Count}" Value="0">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <Button x:Name="AddButton"
+                    HorizontalAlignment="Left"
+                    AutomationProperties.Name="Add instruction"
+                    Command="{Binding AddBelowCommand}"
+                    Content="+ Add instruction"
+                    ToolTip="Adds a nop at the end of the list." />
+          </StackPanel>
+        </HeaderedContentControl>
+
+        <views:HookCardView>
+          <views:HookCardView.Top>
+            <StackPanel Margin="0,0,0,12">
+              <TextBlock Margin="0,0,0,4" FontSize="12" Style="{DynamicResource Style.Text.Muted}" Text="Oxide hook name" />
+              <TextBox AutomationProperties.Name="Hook name"
+                       behaviors:CommitOn.Triggers="LostFocus, Enter, BeforeSave"
+                       FontFamily="{DynamicResource Font.Mono}"
+                       IsReadOnly="{Binding IsReadOnly, Mode=OneWay}"
+                       Text="{Binding HookName, UpdateSourceTrigger=PropertyChanged}"
+                       ToolTip="The name of the Oxide hook call. Plugins listen for this name." />
+            </StackPanel>
+          </views:HookCardView.Top>
+        </views:HookCardView>
+
+        <views:ValidationErrorsView Margin="0,12,0,0" />
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

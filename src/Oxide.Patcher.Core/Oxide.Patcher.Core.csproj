@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Oxide.Patcher</RootNamespace>
+    <AssemblyName>Oxide.Patcher.Core</AssemblyName>
+    <Description>UI-free core of Oxide Patcher: project model, layers, patch engine, verification and docs generation.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Oxide.Patcher.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Mono.Cecil" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- Compile assets stay private: ILVerify types (and its global Internal.* namespaces) are an implementation detail of Core. -->
+    <PackageReference Include="Microsoft.ILVerification" PrivateAssets="compile" />
+  </ItemGroup>
+
+</Project>

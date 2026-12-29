@@ -1,0 +1,334 @@
+{
+  "Name": "Docs corpus",
+  "TargetDirectory": ".",
+  "Manifests": [
+    {
+      "AssemblyName": "Game.dll",
+      "Hooks": [
+        {
+          "Type": "Simple",
+          "Hook": {
+            "HookTypeName": "Simple",
+            "Name": "OnPlayerHurt [new]",
+            "HookName": "OnPlayerHurt [new]",
+            "AssemblyName": "Game.dll",
+            "TypeName": "Player",
+            "Flagged": false,
+            "Signature": {
+              "Exposure": 2,
+              "Name": "Hurt",
+              "ReturnType": "System.Boolean",
+              "Parameters": [
+                "System.Int32",
+                "System.String"
+              ]
+            },
+            "MSILHash": "x",
+            "HookCategory": "Player",
+            "HookDescription": "Called when a player is hurt",
+            "InjectionIndex": 0,
+            "ReturnBehavior": 4,
+            "ArgumentBehavior": 3
+          }
+        },
+        {
+          "Type": "Simple",
+          "Hook": {
+            "HookTypeName": "Simple",
+            "Name": "OnPlayerDisconnected",
+            "HookName": "OnPlayerDisconnected",
+            "AssemblyName": "Game.dll",
+            "TypeName": "Player",
+            "Flagged": false,
+            "Signature": {
+              "Exposure": 2,
+              "Name": "Disconnect",
+              "ReturnType": "System.Void",
+              "Parameters": [
+                "System.String",
+                "Connection"
+              ]
+            },
+            "MSILHash": "x",
+            "HookCategory": "Player",
+            "InjectionIndex": 0,
+            "ReturnBehavior": 0,
+            "ArgumentBehavior": 4,
+            "ArgumentString": "this, a0, a1.Name"
+          }
+        },
+        {
+          "Type": "Simple",
+          "Hook": {
+            "HookTypeName": "Simple",
+            "Name": "OnLevelReset",
+            "HookName": "OnLevelReset",
+            "AssemblyName": "Game.dll",
+            "TypeName": "Player",
+            "Flagged": false,
+            "Signature": {
+              "Exposure": 2,
+              "Name": "Reset",
+              "ReturnType": "System.Void",
+              "Parameters": [
+                "System.Int32"
+              ]
+            },
+            "MSILHash": "x",
+            "HookCategory": "World",
+            "InjectionIndex": 0,
+            "ReturnBehavior": 0,
+            "ArgumentBehavior": 2
+          }
+        },
+        {
+          "Type": "Simple",
+          "Hook": {
+            "HookTypeName": "Simple",
+            "Name": "OnPlayerThis [x]",
+            "HookName": "OnPlayerThis",
+            "AssemblyName": "Game.dll",
+            "TypeName": "Player",
+            "Flagged": false,
+            "Signature": {
+              "Exposure": 2,
+              "Name": "Hurt",
+              "ReturnType": "System.Boolean",
+              "Parameters": [
+                "System.Int32",
+                "System.String"
+              ]
+            },
+            "MSILHash": "x",
+            "HookCategory": "Player",
+            "InjectionIndex": 0,
+            "ReturnBehavior": 1,
+            "ArgumentBehavior": 1
+          }
+        },
+        {
+          "Type": "Modify",
+          "Hook": {
+            "HookTypeName": "Modify",
+            "Name": "OnPlayerHeal",
+            "HookName": "OnPlayerHeal",
+            "AssemblyName": "Game.dll",
+            "TypeName": "Player",
+            "Flagged": false,
+            "Signature": {
+              "Exposure": 2,
+              "Name": "Heal",
+              "ReturnType": "System.Int32",
+              "Parameters": [
+                "System.Int32"
+              ]
+            },
+            "MSILHash": "x",
+            "HookCategory": "Player",
+            "InjectionIndex": 0,
+            "RemoveCount": 0,
+            "Instructions": [
+              {
+                "OpCode": "ldstr",
+                "OpType": "String",
+                "Operand": "OnPlayerHeal"
+              },
+              {
+                "OpCode": "ldarg_0",
+                "OpType": "None"
+              },
+              {
+                "OpCode": "ldarg_1",
+                "OpType": "None"
+              },
+              {
+                "OpCode": "box",
+                "OpType": "Type",
+                "Operand": "System.Runtime|System.Int32"
+              },
+              {
+                "OpCode": "call",
+                "OpType": "Method",
+                "Operand": "Oxide.Core|Oxide.Core.Interface|CallHook(System.String,System.Object,System.Object)"
+              },
+              {
+                "OpCode": "pop",
+                "OpType": "None"
+              }
+            ]
+          }
+        },
+        {
+          "Type": "Modify",
+          "Hook": {
+            "HookTypeName": "Modify",
+            "Name": "OnPlayerHurtOverride",
+            "HookName": "OnPlayerHurtOverride",
+            "AssemblyName": "Game.dll",
+            "TypeName": "Player",
+            "Flagged": false,
+            "Signature": {
+              "Exposure": 2,
+              "Name": "Hurt",
+              "ReturnType": "System.Boolean",
+              "Parameters": [
+                "System.Int32",
+                "System.String"
+              ]
+            },
+            "MSILHash": "x",
+            "HookCategory": "Player",
+            "InjectionIndex": 0,
+            "RemoveCount": 0,
+            "ArgumentOverride": "int amount, string reason : bool",
+            "Instructions": [
+              {
+                "OpCode": "ldstr",
+                "OpType": "String",
+                "Operand": "OnPlayerHurtOverride"
+              },
+              {
+                "OpCode": "ldarg_0",
+                "OpType": "None"
+              },
+              {
+                "OpCode": "call",
+                "OpType": "Method",
+                "Operand": "Oxide.Core|Oxide.Core.Interface|CallHook(System.String,System.Object)"
+              },
+              {
+                "OpCode": "pop",
+                "OpType": "None"
+              }
+            ]
+          }
+        },
+        {
+          "Type": "Modify",
+          "Hook": {
+            "HookTypeName": "Modify",
+            "Name": "OnPlayerConn",
+            "HookName": "OnPlayerConn",
+            "AssemblyName": "Game.dll",
+            "TypeName": "Player",
+            "Flagged": false,
+            "Signature": {
+              "Exposure": 2,
+              "Name": "Heal",
+              "ReturnType": "System.Int32",
+              "Parameters": [
+                "System.Int32"
+              ]
+            },
+            "MSILHash": "x",
+            "HookCategory": "Player",
+            "InjectionIndex": 0,
+            "RemoveCount": 0,
+            "Instructions": [
+              {
+                "OpCode": "ldstr",
+                "OpType": "String",
+                "Operand": "OnPlayerConn"
+              },
+              {
+                "OpCode": "ldarg_0",
+                "OpType": "None"
+              },
+              {
+                "OpCode": "ldfld",
+                "OpType": "Field",
+                "Operand": "Game|Player|Conn"
+              },
+              {
+                "OpCode": "call",
+                "OpType": "Method",
+                "Operand": "Oxide.Core|Oxide.Core.Interface|CallHook(System.String,System.Object)"
+              },
+              {
+                "OpCode": "pop",
+                "OpType": "None"
+              }
+            ]
+          }
+        },
+        {
+          "Type": "Simple",
+          "Hook": {
+            "HookTypeName": "Simple",
+            "Name": "OnPlayerLocal",
+            "HookName": "OnPlayerLocal",
+            "AssemblyName": "Game.dll",
+            "TypeName": "Player",
+            "Flagged": false,
+            "Signature": {
+              "Exposure": 2,
+              "Name": "Hurt",
+              "ReturnType": "System.Boolean",
+              "Parameters": [
+                "System.Int32",
+                "System.String"
+              ]
+            },
+            "MSILHash": "x",
+            "HookCategory": "Player",
+            "InjectionIndex": 0,
+            "ReturnBehavior": 0,
+            "ArgumentBehavior": 4,
+            "ArgumentString": "l0, a0"
+          }
+        },
+        {
+          "Type": "Simple",
+          "Hook": {
+            "HookTypeName": "Simple",
+            "Name": "OnBoxPut",
+            "HookName": "OnBoxPut",
+            "AssemblyName": "Game.dll",
+            "TypeName": "Box`1",
+            "Flagged": false,
+            "Signature": {
+              "Exposure": 2,
+              "Name": "Put",
+              "ReturnType": "System.Void",
+              "Parameters": [
+                "T",
+                "System.Collections.Generic.List`1<T>"
+              ]
+            },
+            "MSILHash": "x",
+            "HookCategory": "World",
+            "InjectionIndex": 0,
+            "ReturnBehavior": 0,
+            "ArgumentBehavior": 2
+          }
+        },
+        {
+          "Type": "Simple",
+          "Hook": {
+            "HookTypeName": "Simple",
+            "Name": "OnSlotFill",
+            "HookName": "OnSlotFill",
+            "AssemblyName": "Game.dll",
+            "TypeName": "Box`1/Slot",
+            "Flagged": false,
+            "Signature": {
+              "Exposure": 2,
+              "Name": "Fill",
+              "ReturnType": "System.Void",
+              "Parameters": [
+                "System.Int32"
+              ]
+            },
+            "MSILHash": "x",
+            "HookCategory": "World",
+            "InjectionIndex": 0,
+            "ReturnBehavior": 0,
+            "ArgumentBehavior": 1
+          }
+        }
+      ],
+      "Modifiers": [],
+      "Fields": []
+    }
+  ]
+}

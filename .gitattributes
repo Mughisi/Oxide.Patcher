@@ -50,3 +50,17 @@
 ###############################################################################
 *.rc    text
 *.c     text
+
+###############################################################################
+# Source files use LF in the working copy on every platform (dotnet format enforces it)
+###############################################################################
+*.cs        text eol=lf
+*.csproj    text eol=lf
+*.xaml      text eol=lf
+*.props     text eol=lf
+*.targets   text eol=lf
+*.json      text eol=lf
+*.opj       text eol=lf
+*.yml       text eol=lf
+*.ps1       text eol=lf
+.editorconfig text eol=lf

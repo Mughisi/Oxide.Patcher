@@ -1,0 +1,196 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Code.CodeTreeView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters"
+             xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Code">
+  <!--
+    The tree of the game's code (CodeBrowserViewModel): assemblies, namespaces, types and members, read as they are opened, or the message that says why there is none.
+    Rows are virtualized, so whether one is open or selected is bound both ways to its node. Enter, F12 and a double click open a method or type.
+  -->
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <conv:EmptyToCollapsedConverter x:Key="EmptyToCollapsed" />
+    <conv:PositiveToVisibilityConverter x:Key="PositiveToVisibility" />
+
+    <!-- The chevron of a row that can be opened. Not a stop for the keyboard: the arrow keys of the tree do the same. -->
+    <Style x:Key="ExpanderToggle" TargetType="ToggleButton">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="IsTabStop" Value="False" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border Background="Transparent" Width="16">
+              <TextBlock x:Name="Chevron"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"
+                         FontFamily="{DynamicResource Font.Icons}"
+                         FontSize="9"
+                         Foreground="{DynamicResource Brush.TextMuted}"
+                         Text="&#xE76C;" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Chevron" Property="Text" Value="&#xE70D;" />
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Chevron" Property="Foreground" Value="{DynamicResource Brush.Text}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!--
+      A row and, under it, the rows of its children, indented. The parts PART_Header and ItemsHost are what the tree's virtualization measures.
+    -->
+    <Style x:Key="NodeContainer" TargetType="TreeViewItem">
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+      <Setter Property="IsSelected" Value="{Binding IsSelected, Mode=TwoWay}" />
+      <Setter Property="AutomationProperties.Name" Value="{Binding Display, Mode=OneWay}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="ItemsPanel">
+        <Setter.Value>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TreeViewItem">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Border x:Name="Row" Height="22" Background="Transparent" BorderBrush="Transparent" BorderThickness="2,0,0,0">
+                <StackPanel Orientation="Horizontal">
+                  <ToggleButton x:Name="Expander" IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}" ClickMode="Press" Style="{StaticResource ExpanderToggle}" />
+                  <ContentPresenter x:Name="PART_Header" VerticalAlignment="Center" ContentSource="Header" />
+                </StackPanel>
+              </Border>
+              <ItemsPresenter x:Name="ItemsHost" Grid.Row="1" Margin="12,0,0,0" Visibility="Collapsed" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsExpanded" Value="True">
+                <Setter TargetName="ItemsHost" Property="Visibility" Value="Visible" />
+              </Trigger>
+              <Trigger Property="HasItems" Value="False">
+                <Setter TargetName="Expander" Property="Visibility" Value="Hidden" />
+              </Trigger>
+              <Trigger SourceName="Row" Property="IsMouseOver" Value="True">
+                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Brush.PanelRaised}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Brush.PanelHover}" />
+                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- What a row says: the glyph of its kind, a dot and bold for an assembly of the project, the name (the C# line of a member) and how many hooks are on it. -->
+    <HierarchicalDataTemplate x:Key="Node" ItemsSource="{Binding Children}">
+      <StackPanel Background="Transparent" Orientation="Horizontal" ToolTip="{Binding Display, Mode=OneWay}">
+        <views:CodeKindIcon Kind="{Binding Kind, Mode=OneWay}" />
+        <TextBlock Margin="4,0,0,0"
+                   VerticalAlignment="Center"
+                   FontSize="9"
+                   Foreground="{DynamicResource Brush.Accent}"
+                   Text="●"
+                   ToolTip="An assembly of the project"
+                   Visibility="{Binding IsProjectAssembly, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+        <TextBlock Margin="4,0,0,0" VerticalAlignment="Center" Text="{Binding Display, Mode=OneWay}">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsProjectAssembly}" Value="True">
+                  <Setter Property="FontWeight" Value="Bold" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Loading">
+                  <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Message">
+                  <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <Border Margin="8,0,6,0"
+                Padding="6,0"
+                VerticalAlignment="Center"
+                Style="{DynamicResource Style.Border.Chip}"
+                ToolTip="Hooks of the project"
+                Visibility="{Binding HookCount, Mode=OneWay, Converter={StaticResource PositiveToVisibility}}">
+          <TextBlock FontSize="10" Foreground="{DynamicResource Brush.TextMuted}" Text="{Binding HookCount, Mode=OneWay}" />
+        </Border>
+      </StackPanel>
+    </HierarchicalDataTemplate>
+  </UserControl.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <StackPanel Grid.Row="0">
+      <ProgressBar Height="3"
+                   AutomationProperties.Name="Reading the game folder"
+                   IsIndeterminate="True"
+                   Visibility="{Binding IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+      <TextBlock Margin="12,6,12,6"
+                 Foreground="{DynamicResource Brush.Warning}"
+                 Text="{Binding Message, Mode=OneWay}"
+                 TextWrapping="Wrap"
+                 Visibility="{Binding Message, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}" />
+    </StackPanel>
+    <TreeView x:Name="Tree"
+              Grid.Row="1"
+              Background="Transparent"
+              BorderThickness="0"
+              AutomationProperties.Name="Game code"
+              ContextMenuOpening="OnContextMenuOpening"
+              ItemContainerStyle="{StaticResource NodeContainer}"
+              ItemTemplate="{StaticResource Node}"
+              ItemsSource="{Binding Roots}"
+              KeyDown="OnKeyDown"
+              MouseDoubleClick="OnDoubleClick"
+              PreviewMouseRightButtonDown="OnRightButtonDown"
+              ScrollViewer.CanContentScroll="True"
+              ScrollViewer.HorizontalScrollBarVisibility="Auto"
+              VirtualizingPanel.IsVirtualizing="True"
+              VirtualizingPanel.VirtualizationMode="Recycling">
+      <TreeView.ItemsPanel>
+        <ItemsPanelTemplate>
+          <VirtualizingStackPanel />
+        </ItemsPanelTemplate>
+      </TreeView.ItemsPanel>
+      <TreeView.ContextMenu>
+        <ContextMenu>
+          <MenuItem AutomationProperties.Name="Open code"
+                    Command="{Binding OpenCommand}"
+                    CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                    Header="Open"
+                    InputGestureText="F12" />
+          <MenuItem AutomationProperties.Name="Hook this method"
+                    Command="{Binding HookThisMethodCommand}"
+                    CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                    Header="Hook this method" />
+          <MenuItem AutomationProperties.Name="Go to hook"
+                    Command="{Binding GoToHookCommand}"
+                    CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                    Header="Go to hook" />
+        </ContextMenu>
+      </TreeView.ContextMenu>
+    </TreeView>
+  </Grid>
+</UserControl>

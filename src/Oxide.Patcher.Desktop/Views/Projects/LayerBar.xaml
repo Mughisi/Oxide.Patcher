@@ -1,0 +1,73 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Projects.LayerBar"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="clr-namespace:Oxide.Patcher.Desktop.Behaviors"
+             xmlns:controls="clr-namespace:Oxide.Patcher.Desktop.Controls"
+             behaviors:CommitOn.Editor="{Binding}">
+  <!--
+    Overriding the hook in a later layer file (hook editor view-model), shown for a saved hook that is no override yet while a file comes after its own.
+    A box that loses the focus to this bar is not applied, so that the typed text goes into the override (CommitOn).
+  -->
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+  </UserControl.Resources>
+  <UserControl.Style>
+    <Style TargetType="UserControl">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding HasOverrideChoice}" Value="False">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Style>
+  <Border x:Name="Strip"
+          Padding="14,4"
+          behaviors:CommitOn.KeepsPending="True"
+          behaviors:CommitOn.Triggers="LostFocus"
+          Background="{DynamicResource Brush.InfoSoft}"
+          BorderBrush="{DynamicResource Brush.Info}"
+          BorderThickness="0,0,0,1">
+    <controls:RowActionPanel x:Name="Row">
+      <DockPanel x:Name="Words" VerticalAlignment="Center">
+        <TextBlock DockPanel.Dock="Left" Margin="0,0,10,0" VerticalAlignment="Center" FontWeight="Bold" Foreground="{DynamicResource Brush.Info}" Text="i" />
+        <!-- The sentence stands beside the file, and under it when there is no room. -->
+        <WrapPanel VerticalAlignment="Center">
+          <TextBlock x:Name="File"
+                     Margin="0,0,4,0"
+                     FontWeight="SemiBold"
+                     Text="{Binding OverrideTitle, Mode=OneWay}"
+                     TextTrimming="CharacterEllipsis"
+                     ToolTip="Saving the hook changes that file. An override leaves it as it is." />
+          <TextBlock x:Name="Sentence" Margin="0,0,12,0" TextWrapping="Wrap" Text="Saving changes that file. An override leaves it as it is." />
+        </WrapPanel>
+      </DockPanel>
+      <!-- The list goes over the button where the two do not fit one line. -->
+      <WrapPanel x:Name="Controls" HorizontalAlignment="Right">
+        <StackPanel Margin="0,1" Orientation="Horizontal" Visibility="{Binding PicksOverrideTarget, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+          <TextBlock x:Name="ListLabel" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Brush.TextMuted}" Text="Override in" />
+          <ComboBox x:Name="Files"
+                    Margin="0,0,8,0"
+                    Padding="8,2,4,2"
+                    MinHeight="0"
+                    MaxWidth="180"
+                    VerticalAlignment="Center"
+                    AutomationProperties.Name="Layer file to override in"
+                    ItemsSource="{Binding OverrideChoices, Mode=OneWay}"
+                    SelectedItem="{Binding OverrideTarget}" />
+        </StackPanel>
+        <Button x:Name="Create"
+                Margin="0,1"
+                Padding="10,2"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="{Binding OverrideLabel, Mode=OneWay}"
+                Command="{Binding CreateOverrideCommand}"
+                ToolTip="Copies the hook into the later file, with what you typed here; the earlier file stays as it is">
+          <!-- A TextBlock, so that an underscore of a file name is not taken for an access key. -->
+          <TextBlock Text="{Binding OverrideLabel, Mode=OneWay}" />
+        </Button>
+      </WrapPanel>
+    </controls:RowActionPanel>
+  </Border>
+</UserControl>

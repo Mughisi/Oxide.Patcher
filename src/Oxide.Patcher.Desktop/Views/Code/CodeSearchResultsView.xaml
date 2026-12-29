@@ -1,0 +1,85 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Code.CodeSearchResultsView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters"
+             xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Code">
+  <!--
+    What the search of the game's code found (the data context is the CodeBrowserViewModel): the best match first, and selected. Enter, F12 and a double click open a result; the context menu makes a
+    hook in its method or goes to the hook on it.
+  -->
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <conv:EmptyToCollapsedConverter x:Key="EmptyToCollapsed" />
+  </UserControl.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+    <StackPanel Grid.Row="0">
+      <ProgressBar Height="3"
+                   AutomationProperties.Name="Searching the game's code"
+                   IsIndeterminate="True"
+                   Visibility="{Binding IsSearching, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+      <TextBlock Margin="12,6,12,6"
+                 Foreground="{DynamicResource Brush.TextMuted}"
+                 Text="{Binding SearchMessage, Mode=OneWay}"
+                 TextWrapping="Wrap"
+                 Visibility="{Binding SearchMessage, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}" />
+    </StackPanel>
+    <ListBox x:Name="List"
+             Grid.Row="1"
+             Background="Transparent"
+             BorderThickness="0"
+             AutomationProperties.Name="Code search results"
+             ContextMenuOpening="OnContextMenuOpening"
+             ItemContainerStyle="{DynamicResource Style.ListBoxItem.Row}"
+             ItemsSource="{Binding SearchResults}"
+             KeyDown="OnKeyDown"
+             MouseDoubleClick="OnDoubleClick"
+             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ItemTemplate>
+        <DataTemplate>
+          <Grid Margin="8,2" Background="Transparent" ToolTip="{Binding Display, Mode=OneWay}">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <views:CodeKindIcon Margin="0,0,6,0" Kind="{Binding Kind, Mode=OneWay}" />
+            <TextBlock Grid.Column="1" Text="{Binding Display, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+            <TextBlock Grid.Row="1" Grid.Column="1" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis">
+              <TextBlock.Text>
+                <MultiBinding Mode="OneWay" StringFormat="{}{0} · {1}">
+                  <Binding Path="TypeFullName" />
+                  <Binding Path="AssemblyName" />
+                </MultiBinding>
+              </TextBlock.Text>
+            </TextBlock>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+      <ListBox.ContextMenu>
+        <ContextMenu>
+          <MenuItem AutomationProperties.Name="Open code"
+                    Command="{Binding OpenCommand}"
+                    CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                    Header="Open"
+                    InputGestureText="F12" />
+          <MenuItem AutomationProperties.Name="Hook this method"
+                    Command="{Binding HookThisMethodCommand}"
+                    CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                    Header="Hook this method" />
+          <MenuItem AutomationProperties.Name="Go to hook"
+                    Command="{Binding GoToHookCommand}"
+                    CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                    Header="Go to hook" />
+        </ContextMenu>
+      </ListBox.ContextMenu>
+    </ListBox>
+  </Grid>
+</UserControl>

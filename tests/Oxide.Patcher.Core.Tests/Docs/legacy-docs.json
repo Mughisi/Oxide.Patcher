@@ -1,0 +1,212 @@
+{
+  "Hooks": [
+    {
+      "Type": 0,
+      "Name": "OnPlayerHurt [new]",
+      "HookName": "OnPlayerHurt [new]",
+      "HookDescription": "Called when a player is hurt",
+      "HookParameters": {
+        "instance": "Player",
+        "amount": "int",
+        "reason": "string"
+      },
+      "ReturnTypeOverwrite": "bool",
+      "ReturnBehavior": 4,
+      "TargetType": "Player",
+      "Category": "Player",
+      "MethodData": {
+        "MethodName": "Hurt",
+        "ReturnType": "bool",
+        "Arguments": {
+          "amount": "int",
+          "reason": "string"
+        }
+      },
+      "CodeAfterInjection": "//---\r\n\tobject obj = Interface.CallHook(\"OnPlayerThis\", this);\r\n\tif (obj is bool)\r\n\t{\r\n\t\treturn (bool)obj;\r\n\t}\r\n\tobject obj2 = Interface.CallHook(\"OnPlayerHurt [new]\", this, amount, reason);\r\n\tif (obj2 != null)\r\n\t{\r\n\t\tif (!(obj2 is bool))\r\n\t\t{\r\n\t\t\treturn false;\r\n//---\r\n"
+    },
+    {
+      "Type": 0,
+      "Name": "OnPlayerDisconnected",
+      "HookName": "OnPlayerDisconnected",
+      "HookParameters": {
+        "instance": "Player",
+        "reason": "string",
+        "Name": "string"
+      },
+      "ReturnBehavior": 0,
+      "TargetType": "Player",
+      "Category": "Player",
+      "MethodData": {
+        "MethodName": "Disconnect",
+        "ReturnType": "void",
+        "Arguments": {
+          "reason": "string",
+          "connection": "Connection"
+        }
+      },
+      "CodeAfterInjection": "public void Disconnect(string reason, Connection connection)\r\n{\r\n\tInterface.CallHook(\"OnPlayerDisconnected\", this, reason, connection.Name);\r\n\tConn = connection;\r\n}\r\n\r\n"
+    },
+    {
+      "Type": 0,
+      "Name": "OnLevelReset",
+      "HookName": "OnLevelReset",
+      "HookParameters": {
+        "level": "int"
+      },
+      "ReturnBehavior": 0,
+      "TargetType": "Player",
+      "Category": "World",
+      "MethodData": {
+        "MethodName": "Reset",
+        "ReturnType": "void",
+        "Arguments": {
+          "level": "int"
+        }
+      },
+      "CodeAfterInjection": "public static void Reset(int level)\r\n{\r\n\tInterface.CallHook(\"OnLevelReset\", level);\r\n}\r\n\r\n"
+    },
+    {
+      "Type": 0,
+      "Name": "OnPlayerThis [x]",
+      "HookName": "OnPlayerThis",
+      "HookParameters": {
+        "instance": "Player"
+      },
+      "ReturnTypeOverwrite": "bool",
+      "ReturnBehavior": 1,
+      "TargetType": "Player",
+      "Category": "Player",
+      "MethodData": {
+        "MethodName": "Hurt",
+        "ReturnType": "bool",
+        "Arguments": {
+          "amount": "int",
+          "reason": "string"
+        }
+      },
+      "CodeAfterInjection": "public bool Hurt(int amount, string reason)\r\n{\r\n\tint num = default(int);\r\n\tInterface.CallHook(\"OnPlayerLocal\", num, amount);\r\n\tInterface.CallHook(\"OnPlayerHurtOverride\", this);\r\n\tobject obj = Interface.CallHook(\"OnPlayerThis\", this);\r\n\tif (obj is bool)\r\n\t{\r\n\t\treturn (bool)obj;\r\n\t}\r\n\tobject obj2 = Interface.CallHook(\"OnPlayerHurt [new]\", this, amount, reason);\r\n//---\r\n"
+    },
+    {
+      "Type": 1,
+      "Name": "OnPlayerHeal",
+      "HookName": "OnPlayerHeal",
+      "HookParameters": {
+        "instance": "Player",
+        "amount": "int"
+      },
+      "ReturnBehavior": 0,
+      "TargetType": "Player",
+      "Category": "Player",
+      "MethodData": {
+        "MethodName": "Heal",
+        "ReturnType": "int",
+        "Arguments": {
+          "amount": "int"
+        }
+      },
+      "CodeAfterInjection": "public int Heal(int amount)\r\n{\r\n\tInterface.CallHook(\"OnPlayerConn\", Conn);\r\n\tInterface.CallHook(\"OnPlayerHeal\", this, amount);\r\n\treturn amount + Conn.Id;\r\n}\r\n\r\n"
+    },
+    {
+      "Type": 1,
+      "Name": "OnPlayerHurtOverride",
+      "HookName": "OnPlayerHurtOverride",
+      "HookParameters": {
+        "amount": "int",
+        "reason": "string"
+      },
+      "ReturnTypeOverwrite": "bool",
+      "ReturnBehavior": 3,
+      "TargetType": "Player",
+      "Category": "Player",
+      "MethodData": {
+        "MethodName": "Hurt",
+        "ReturnType": "bool",
+        "Arguments": {
+          "amount": "int",
+          "reason": "string"
+        }
+      },
+      "CodeAfterInjection": "public bool Hurt(int amount, string reason)\r\n{\r\n\tint num = default(int);\r\n\tInterface.CallHook(\"OnPlayerLocal\", num, amount);\r\n\tInterface.CallHook(\"OnPlayerHurtOverride\", this);\r\n\tobject obj = Interface.CallHook(\"OnPlayerThis\", this);\r\n\tif (obj is bool)\r\n\t{\r\n\t\treturn (bool)obj;\r\n\t}\r\n//---\r\n"
+    },
+    {
+      "Type": 1,
+      "Name": "OnPlayerConn",
+      "HookName": "OnPlayerConn",
+      "HookParameters": {
+        "Conn": "Connection"
+      },
+      "ReturnBehavior": 0,
+      "TargetType": "Player",
+      "Category": "Player",
+      "MethodData": {
+        "MethodName": "Heal",
+        "ReturnType": "int",
+        "Arguments": {
+          "amount": "int"
+        }
+      },
+      "CodeAfterInjection": "public int Heal(int amount)\r\n{\r\n\tInterface.CallHook(\"OnPlayerConn\", Conn);\r\n\tInterface.CallHook(\"OnPlayerHeal\", this, amount);\r\n\treturn amount + Conn.Id;\r\n}\r\n\r\n"
+    },
+    {
+      "Type": 0,
+      "Name": "OnPlayerLocal",
+      "HookName": "OnPlayerLocal",
+      "HookParameters": {
+        "num": "int",
+        "amount": "int"
+      },
+      "ReturnBehavior": 0,
+      "TargetType": "Player",
+      "Category": "Player",
+      "MethodData": {
+        "MethodName": "Hurt",
+        "ReturnType": "bool",
+        "Arguments": {
+          "amount": "int",
+          "reason": "string"
+        }
+      },
+      "CodeAfterInjection": "public bool Hurt(int amount, string reason)\r\n{\r\n\tint num = default(int);\r\n\tInterface.CallHook(\"OnPlayerLocal\", num, amount);\r\n\tInterface.CallHook(\"OnPlayerHurtOverride\", this);\r\n\tobject obj = Interface.CallHook(\"OnPlayerThis\", this);\r\n\tif (obj is bool)\r\n\t{\r\n\t\treturn (bool)obj;\r\n//---\r\n"
+    },
+    {
+      "Type": 0,
+      "Name": "OnBoxPut",
+      "HookName": "OnBoxPut",
+      "HookParameters": {
+        "item": "Box.T",
+        "all": "List<Box.T>"
+      },
+      "ReturnBehavior": 0,
+      "TargetType": "Box",
+      "Category": "World",
+      "MethodData": {
+        "MethodName": "Put",
+        "ReturnType": "void",
+        "Arguments": {
+          "item": "Box.T",
+          "all": "List<Box.T>"
+        }
+      },
+      "CodeAfterInjection": "public void Put(T item, List<T> all)\r\n{\r\n\tInterface.CallHook(\"OnBoxPut\", item, all);\r\n}\r\n\r\n"
+    },
+    {
+      "Type": 0,
+      "Name": "OnSlotFill",
+      "HookName": "OnSlotFill",
+      "HookParameters": {
+        "instance": "Box.Slot"
+      },
+      "ReturnBehavior": 0,
+      "TargetType": "Box",
+      "Category": "World",
+      "MethodData": {
+        "MethodName": "Fill",
+        "ReturnType": "void",
+        "Arguments": {
+          "value": "int"
+        }
+      },
+      "CodeAfterInjection": "public void Fill(int value)\r\n{\r\n\tInterface.CallHook(\"OnSlotFill\", this);\r\n}\r\n\r\n"
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Projects.ProjectCardView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters">
+  <!--
+    One recent project (ProjectCardViewModel). The whole card is a button that opens the project, and Remove is a button of its own on top of it. The card shows facts only and
+    never says whether the hooks still match a game. The commands live on the launcher's view-model, the data context of the list that holds the cards.
+  -->
+  <UserControl.Resources>
+    <conv:ProjectInitialConverter x:Key="Initial" />
+    <conv:ProjectTileBrushConverter x:Key="TileBrush" />
+  </UserControl.Resources>
+  <Grid Margin="0,0,0,8">
+    <Button Style="{DynamicResource Style.Button.Card}"
+            AutomationProperties.Name="{Binding Name, StringFormat='Open {0}'}"
+            Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+            CommandParameter="{Binding}">
+      <!-- A low card: the avatar, the name over the path, the facts beside them, and room for Remove at the right. -->
+      <Grid VerticalAlignment="Center">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="80" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" MinHeight="40" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Column="0"
+                Width="40"
+                Height="40"
+                VerticalAlignment="Top"
+                CornerRadius="9"
+                Background="{Binding Name, Converter={StaticResource TileBrush}, Mode=OneWay}">
+          <TextBlock HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     FontSize="18"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource Brush.Surface}"
+                     Text="{Binding Name, Converter={StaticResource Initial}, Mode=OneWay}" />
+        </Border>
+
+        <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+          <TextBlock FontSize="14"
+                     FontWeight="SemiBold"
+                     TextTrimming="CharacterEllipsis"
+                     Text="{Binding Name, Mode=OneWay}" />
+          <TextBlock Style="{DynamicResource Style.Text.Mono}"
+                     FontSize="11"
+                     Foreground="{DynamicResource Brush.TextMuted}"
+                     TextTrimming="CharacterEllipsis"
+                     ToolTip="{Binding Path, Mode=OneWay}"
+                     Text="{Binding Path, Mode=OneWay}" />
+        </StackPanel>
+
+        <!-- The hook count the project had when it was last opened, as a plain fact (nothing at all when it was not recorded), over when that was. -->
+        <StackPanel Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center">
+          <Grid HorizontalAlignment="Right" Margin="0,0,0,2">
+            <Grid.Style>
+              <Style TargetType="Grid">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HookCountText}" Value="">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Grid.Style>
+            <Border Margin="0" Style="{DynamicResource Style.Border.Chip}">
+              <TextBlock FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" Text="{Binding HookCountText, Mode=OneWay}" />
+            </Border>
+          </Grid>
+          <TextBlock HorizontalAlignment="Right"
+                     FontSize="12"
+                     Foreground="{DynamicResource Brush.TextMuted}"
+                     Text="{Binding LastOpenedText, Mode=OneWay}" />
+        </StackPanel>
+
+        <!-- Shown only when the folder of the project file is gone. One line, and a second when the sentence does not fit beside the words. -->
+        <WrapPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="12,3,0,0">
+          <WrapPanel.Style>
+            <Style TargetType="WrapPanel">
+              <Setter Property="Visibility" Value="Collapsed" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding FolderExists}" Value="False">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </WrapPanel.Style>
+          <StackPanel Margin="0,0,10,0" Orientation="Horizontal">
+            <TextBlock VerticalAlignment="Center"
+                       FontSize="12"
+                       FontFamily="{DynamicResource Font.Icons}"
+                       Foreground="{DynamicResource Brush.Danger}"
+                       Text="&#xE7BA;" />
+            <TextBlock Margin="6,0,0,0" FontSize="12" Foreground="{DynamicResource Brush.Danger}" Text="Project folder not found" />
+          </StackPanel>
+          <TextBlock FontSize="12"
+                     Foreground="{DynamicResource Brush.TextMuted}"
+                     TextTrimming="CharacterEllipsis"
+                     ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                     Text="The folder of this project is not available. Is the drive connected?" />
+        </WrapPanel>
+      </Grid>
+    </Button>
+
+    <Button HorizontalAlignment="Right"
+            VerticalAlignment="Center"
+            Margin="0,0,10,0"
+            Content="Remove"
+            Style="{DynamicResource Style.Button.Ghost}"
+            AutomationProperties.Name="{Binding Name, StringFormat='Remove {0} from the list'}"
+            ToolTip="Take this project off the list. The file is not touched."
+            Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+            CommandParameter="{Binding}" />
+  </Grid>
+</UserControl>

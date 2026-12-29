@@ -1,0 +1,19 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/src/">
+    <Project Path="src/Oxide.Patcher.App/Oxide.Patcher.App.csproj" />
+    <Project Path="src/Oxide.Patcher.Core/Oxide.Patcher.Core.csproj" />
+    <Project Path="src/Oxide.Patcher.Decompile/Oxide.Patcher.Decompile.csproj" />
+    <Project Path="src/Oxide.Patcher.Desktop/Oxide.Patcher.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Oxide.Patcher.App.Tests/Oxide.Patcher.App.Tests.csproj" />
+    <Project Path="tests/Oxide.Patcher.Core.Tests/Oxide.Patcher.Core.Tests.csproj" />
+    <Project Path="tests/Oxide.Patcher.Decompile.Tests/Oxide.Patcher.Decompile.Tests.csproj" />
+    <Project Path="tests/Oxide.Patcher.Desktop.Tests/Oxide.Patcher.Desktop.Tests.csproj" />
+  </Folder>
+</Solution>

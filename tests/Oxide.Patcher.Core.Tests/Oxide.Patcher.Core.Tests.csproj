@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Oxide.Patcher</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Oxide.Patcher.Core\Oxide.Patcher.Core.csproj" />
+  </ItemGroup>
+
+  <!-- Hands the target framework's reference assemblies (System.Runtime and friends) to Corpus/CorpusCompiler. -->
+  <Target Name="EmbedCorpusReferenceDirectory" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveAssemblyReferences;FindReferenceAssembliesForReferences">
+    <ItemGroup>
+      <_CorpusSystemRuntime Include="@(ReferencePathWithRefAssemblies)" Condition="'%(Filename)' == 'System.Runtime'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <CorpusReferenceDirectory>@(_CorpusSystemRuntime->'%(RootDir)%(Directory)')</CorpusReferenceDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>CorpusReferenceDirectory</_Parameter1>
+        <_Parameter2>$(CorpusReferenceDirectory)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+
+</Project>

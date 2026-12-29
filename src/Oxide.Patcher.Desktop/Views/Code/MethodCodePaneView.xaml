@@ -1,0 +1,437 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Code.MethodCodePaneView"
+             x:ClassModifier="internal"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Oxide.Patcher.Desktop.Controls"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters"
+             xmlns:ed="clr-namespace:Oxide.Patcher.App.Models.Code;assembly=Oxide.Patcher.App"
+             xmlns:edCode="clr-namespace:Oxide.Patcher.App.ViewModels.Code;assembly=Oxide.Patcher.App"
+             xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Code"
+             xmlns:viewsModels="clr-namespace:Oxide.Patcher.Desktop.Models">
+  <!--
+    One method as decompiled C# and original IL (MethodCodeViewModel): a toolbar that chooses the code, the IL or both, remarks about the places of the hooks, then the halves with
+    a splitter. The pane of a hook also has Before, After and Combined (Stage); After is only for looking. The selected line is bound one way, so that a selection made in the IL
+    does not come back as a picked line.
+  -->
+  <UserControl.Resources>
+    <conv:EmptyToCollapsedConverter x:Key="EmptyToCollapsed" />
+    <conv:EqualsToVisibilityConverter x:Key="EqualsToVisibility" />
+    <conv:IsChoiceConverter x:Key="IsChoice" />
+    <conv:HookMarkerItemsConverter x:Key="MarkerItems" />
+
+    <!--
+      The button at the far right of the selected line, and the one of the selected row of the IL: "Move hook here" in the tab of a hook, "Hook here" in the tab of a method. Its tooltip says what
+      it does, or why it is off. A click on a line or a row only selects.
+    -->
+    <DataTemplate x:Key="LineButton" DataType="{x:Type edCode:MethodCodeViewModel}">
+      <Button AutomationProperties.HelpText="{Binding LineOffer.Help, Mode=OneWay, TargetNullValue=''}"
+              AutomationProperties.Name="{Binding PickLabel, Mode=OneWay}"
+              Command="{Binding PickCommand}"
+              CommandParameter="{Binding LineOffer, Mode=OneWay}"
+              Content="{Binding PickLabel, Mode=OneWay}"
+              Style="{DynamicResource Style.Button.Line}"
+              ToolTip="{Binding LineOffer.Help, Mode=OneWay}"
+              ToolTipService.ShowOnDisabled="True" />
+    </DataTemplate>
+    <!-- A row has a second action beside it where the hook is an IL hook: there is no offer anywhere else. -->
+    <DataTemplate x:Key="RowButton" DataType="{x:Type edCode:MethodCodeViewModel}">
+      <StackPanel Orientation="Horizontal">
+        <Button AutomationProperties.HelpText="{Binding RowOffer.Help, Mode=OneWay, TargetNullValue=''}"
+                AutomationProperties.Name="{Binding PickLabel, Mode=OneWay}"
+                Command="{Binding PickCommand}"
+                CommandParameter="{Binding RowOffer, Mode=OneWay}"
+                Content="{Binding PickLabel, Mode=OneWay}"
+                Style="{DynamicResource Style.Button.Line}"
+                ToolTip="{Binding RowOffer.Help, Mode=OneWay}"
+                ToolTipService.ShowOnDisabled="True" />
+        <Button Margin="4,0,0,0"
+                AutomationProperties.HelpText="{Binding ReplaceOffer.Help, Mode=OneWay, TargetNullValue=''}"
+                AutomationProperties.Name="Replace this instruction"
+                Command="{Binding Replacer.ReplaceCommand, Mode=OneWay}"
+                CommandParameter="{Binding ReplaceOffer, Mode=OneWay}"
+                Content="Replace this instruction"
+                Style="{DynamicResource Style.Button.Line}"
+                ToolTip="{Binding ReplaceOffer.Help, Mode=OneWay}"
+                ToolTipService.ShowOnDisabled="True"
+                Visibility="{Binding ReplaceOffer, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- The views of the method before the hook, with or without it drawn in: After has views of its own. -->
+    <Style x:Key="BeforeTheHook" TargetType="FrameworkElement">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding DataContext.Stage, RelativeSource={RelativeSource AncestorType=views:MethodCodePaneView}}" Value="{x:Static ed:CodeStage.After}">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- The text of a state without code: in the colour of what happened, like in the IL viewer. -->
+    <Style x:Key="StateMessage" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+      <Setter Property="Visibility" Value="Visible" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding State}" Value="Loading">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding State}" Value="Ready">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding State}" Value="MethodNotFound">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding State}" Value="Failed">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Resources>
+
+  <UserControl.InputBindings>
+    <!-- Ctrl+Enter from the IL list: what the button of the selected row does. The code view has its own way to say it. -->
+    <KeyBinding Key="Return" Modifiers="Control" Command="{Binding HookAtSelectionCommand}" />
+  </UserControl.InputBindings>
+
+  <Border Background="{DynamicResource Brush.Panel}">
+    <DockPanel>
+      <!-- In the pane of a hook the two choices share the first row, one under the other where the pane is narrow, and the caption has a row of its own. -->
+      <Grid DockPanel.Dock="Top" Margin="8,0,4,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" MinHeight="34" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+          <WrapPanel.Style>
+            <Style TargetType="WrapPanel">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding HasStages}" Value="True">
+                  <Setter Property="Grid.ColumnSpan" Value="2" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </WrapPanel.Style>
+          <Border Margin="0,2,6,2" VerticalAlignment="Center" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="5">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton AutomationProperties.Name="Show code"
+                           Content="C#"
+                           IsChecked="{Binding Mode, Mode=TwoWay, Converter={StaticResource IsChoice}, ConverterParameter={x:Static ed:CodePaneMode.Code}}"
+                           Style="{DynamicResource Style.RadioButton.Segment}"
+                           ToolTip="Show the decompiled C# of the original method" />
+              <RadioButton AutomationProperties.Name="Show IL"
+                           Content="IL"
+                           IsChecked="{Binding Mode, Mode=TwoWay, Converter={StaticResource IsChoice}, ConverterParameter={x:Static ed:CodePaneMode.Il}}"
+                           Style="{DynamicResource Style.RadioButton.Segment}"
+                           ToolTip="Show the instructions of the original method" />
+              <RadioButton AutomationProperties.Name="Show code and IL"
+                           Content="Both"
+                           IsChecked="{Binding Mode, Mode=TwoWay, Converter={StaticResource IsChoice}, ConverterParameter={x:Static ed:CodePaneMode.Both}}"
+                           Style="{DynamicResource Style.RadioButton.Segment}"
+                           ToolTip="Show the C# and the instructions; a line that is selected in one is highlighted in the other" />
+            </StackPanel>
+          </Border>
+          <Border Margin="0,2,0,2" VerticalAlignment="Center" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="5">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HasStages}" Value="False">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <StackPanel Orientation="Horizontal">
+              <RadioButton AutomationProperties.Name="Show before this hook"
+                           Content="Before"
+                           IsChecked="{Binding Stage, Mode=TwoWay, Converter={StaticResource IsChoice}, ConverterParameter={x:Static ed:CodeStage.Before}}"
+                           Style="{DynamicResource Style.RadioButton.Segment}"
+                           ToolTip="The method as this hook finds it: the earlier hooks applied, this one and later ones not" />
+              <RadioButton AutomationProperties.Name="Show after this hook"
+                           Content="After"
+                           IsChecked="{Binding Stage, Mode=TwoWay, Converter={StaticResource IsChoice}, ConverterParameter={x:Static ed:CodeStage.After}}"
+                           Style="{DynamicResource Style.RadioButton.Segment}"
+                           ToolTip="The method with this hook applied; later hooks are not included" />
+              <RadioButton AutomationProperties.Name="Show before and after combined"
+                           Content="Combined"
+                           IsChecked="{Binding Stage, Mode=TwoWay, Converter={StaticResource IsChoice}, ConverterParameter={x:Static ed:CodeStage.Combined}}"
+                           Style="{DynamicResource Style.RadioButton.Segment}"
+                           ToolTip="This hook drawn into the method: what it adds and what it removes" />
+            </StackPanel>
+          </Border>
+        </WrapPanel>
+        <!-- One place for two texts, so that nothing moves when a line is picked: what is shown, or why no hook can be made at the selection. -->
+        <Grid VerticalAlignment="Center">
+          <Grid.Style>
+            <Style TargetType="Grid">
+              <Setter Property="Grid.Column" Value="1" />
+              <Setter Property="Margin" Value="4,0,6,0" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding HasStages}" Value="True">
+                  <Setter Property="Grid.Row" Value="1" />
+                  <Setter Property="Grid.Column" Value="0" />
+                  <Setter Property="Grid.ColumnSpan" Value="3" />
+                  <Setter Property="Margin" Value="4,0,8,5" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Grid.Style>
+          <TextBlock AutomationProperties.Name="State of the code shown"
+                     FontSize="12"
+                     Foreground="{DynamicResource Brush.TextMuted}"
+                     Text="{Binding StateText, Mode=OneWay}"
+                     TextTrimming="CharacterEllipsis"
+                     ToolTip="{Binding StateText, Mode=OneWay}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Visibility" Value="Hidden" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HookHereNote}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <TextBlock AutomationProperties.Name="Why no hook can be made here"
+                     FontSize="12"
+                     Foreground="{DynamicResource Brush.Warning}"
+                     Text="{Binding HookHereNote, Mode=OneWay}"
+                     TextTrimming="CharacterEllipsis"
+                     ToolTip="{Binding HookHereNote, Mode=OneWay}"
+                     Visibility="{Binding HookHereNote, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}" />
+        </Grid>
+        <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
+          <!-- A setting of the view, the same in every pane for as long as the application runs; gone while there is no code to wrap. -->
+          <Border Margin="0,0,4,0" VerticalAlignment="Center" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" CornerRadius="5">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Mode}" Value="{x:Static ed:CodePaneMode.Il}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <ToggleButton x:Name="Wrap"
+                          AutomationProperties.Name="Wrap long lines"
+                          Content="Wrap"
+                          IsChecked="{Binding WrapCode, Mode=TwoWay, Source={x:Static viewsModels:ViewSettings.Current}}"
+                          Style="{DynamicResource Style.ToggleButton.Segment}"
+                          ToolTip="Wrap long lines of the C# instead of scrolling sideways" />
+          </Border>
+          <!-- The command of the IL viewer: it makes the application forget the files, which reloads the code too. The pane's own command only reads again. -->
+          <Button AutomationProperties.Name="Reload original code"
+                  Command="{Binding Il.ReloadCommand}"
+                  Content="&#xE72C;"
+                  Style="{DynamicResource Style.Button.Icon}"
+                  ToolTip="Read the game's files again" />
+        </StackPanel>
+      </Grid>
+
+      <DockPanel>
+        <!-- The remarks. A method can have many hooks without a place, so they scroll instead of pushing the code away. -->
+        <ScrollViewer x:Name="Remarks" DockPanel.Dock="Top" MaxHeight="110" Focusable="False" VerticalScrollBarVisibility="Auto">
+          <StackPanel Margin="12,0,12,0">
+            <TextBlock Margin="0,0,0,6"
+                       AutomationProperties.Name="Patching skips this hook"
+                       Foreground="{DynamicResource Brush.Warning}"
+                       Text="{Binding SkipNote, Mode=OneWay}"
+                       TextWrapping="Wrap"
+                       Visibility="{Binding SkipNote, Converter={StaticResource EmptyToCollapsed}}" />
+            <!-- What is said of the code before the hook: not beside the view after it, nor where nothing is shown. -->
+            <StackPanel>
+              <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding Stage}" Value="{x:Static ed:CodeStage.After}">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding StageMessage, Converter={StaticResource EmptyToCollapsed}}" Value="{x:Static Visibility.Visible}">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </StackPanel.Style>
+              <TextBlock Margin="0,0,0,6"
+                         AutomationProperties.Name="Injection note"
+                         Foreground="{DynamicResource Brush.Warning}"
+                         Text="{Binding InjectionNote, Mode=OneWay}"
+                         TextWrapping="Wrap"
+                         Visibility="{Binding InjectionNote, Converter={StaticResource EmptyToCollapsed}}" />
+              <TextBlock Margin="0,0,0,6"
+                         AutomationProperties.Name="Why before and after are not shown"
+                         Foreground="{DynamicResource Brush.TextMuted}"
+                         Text="{Binding ChangeNote, Mode=OneWay}"
+                         TextWrapping="Wrap"
+                         Visibility="{Binding ChangeNote, Converter={StaticResource EmptyToCollapsed}}" />
+              <TextBlock Margin="0,0,0,6"
+                         AutomationProperties.Name="Hooks that are not marked"
+                         Foreground="{DynamicResource Brush.TextMuted}"
+                         Text="{Binding MarkersNote, Mode=OneWay}"
+                         TextWrapping="Wrap"
+                         Visibility="{Binding MarkersNote, Converter={StaticResource EmptyToCollapsed}}" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+
+        <Grid>
+          <Grid x:Name="Halves">
+            <Grid.Style>
+              <Style TargetType="Grid">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Binding="{Binding SharedMessage}" Value="{x:Null}" />
+                      <Condition Binding="{Binding StageMessage}" Value="{x:Null}" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Visibility" Value="Visible" />
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Grid.Style>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition x:Name="FirstColumn" Width="*" />
+              <ColumnDefinition x:Name="MiddleColumn" Width="Auto" />
+              <ColumnDefinition x:Name="LastColumn" Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition x:Name="FirstRow" Height="*" />
+              <RowDefinition x:Name="MiddleRow" Height="Auto" />
+              <RowDefinition x:Name="LastRow" Height="*" />
+            </Grid.RowDefinitions>
+
+            <Border x:Name="CodeHalf">
+              <Grid>
+                <Grid Style="{StaticResource BeforeTheHook}">
+                  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding State, Converter={StaticResource EqualsToVisibility}, ConverterParameter={x:Static ed:CodeViewState.Loading}}">
+                    <ProgressBar Width="120" Height="3" Margin="0,0,0,8" AutomationProperties.Name="Decompiling the method" IsIndeterminate="True" />
+                    <TextBlock Style="{DynamicResource Style.Text.Muted}" Text="Decompiling the method…" />
+                  </StackPanel>
+
+                  <TextBlock Margin="14,10" VerticalAlignment="Top" AutomationProperties.Name="Code message" Style="{StaticResource StateMessage}" Text="{Binding Message, Mode=OneWay}" />
+
+                  <DockPanel Visibility="{Binding State, Converter={StaticResource EqualsToVisibility}, ConverterParameter={x:Static ed:CodeViewState.Ready}}">
+                    <TextBlock DockPanel.Dock="Top"
+                               Margin="12,0,12,6"
+                               Foreground="{DynamicResource Brush.TextMuted}"
+                               Text="{Binding Message, Mode=OneWay}"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding Message, Converter={StaticResource EmptyToCollapsed}}" />
+                    <controls:CodeView x:Name="Code"
+                                       HighlightedLines="{Binding HighlightedLines, Mode=OneWay}"
+                                       InjectionLine="{Binding InjectionLine, Mode=OneWay}"
+                                       LineActivated="OnLineActivated"
+                                       LineHookRequested="OnLineHookRequested"
+                                       Markers="{Binding Markers, Mode=OneWay, Converter={StaticResource MarkerItems}}"
+                                       SelectedLine="{Binding SelectedLine, Mode=OneWay}"
+                                       LineAction="{Binding Mode=OneWay}"
+                                       LineActionTemplate="{StaticResource LineButton}"
+                                       Lines="{Binding CodeLines, Mode=OneWay}"
+                                       OpenHookCommand="{Binding OpenHookCommand}"
+                                       Text="{Binding Text, Mode=OneWay}"
+                                       WordWrap="{Binding WrapCode, Mode=OneWay, Source={x:Static viewsModels:ViewSettings.Current}}" />
+                  </DockPanel>
+                </Grid>
+
+                <!-- There only while After is shown. -->
+                <ContentControl x:Name="AfterCode" Content="{Binding After}" Focusable="False">
+                  <ContentControl.Resources>
+                    <DataTemplate DataType="{x:Type edCode:AfterHookViewModel}">
+                      <DockPanel>
+                        <TextBlock DockPanel.Dock="Top"
+                                   Margin="12,0,12,6"
+                                   AutomationProperties.Name="Code message after this hook"
+                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                   Text="{Binding Message, Mode=OneWay}"
+                                   TextWrapping="Wrap"
+                                   Visibility="{Binding Message, Converter={StaticResource EmptyToCollapsed}}" />
+                        <controls:CodeView AutomationProperties.Name="Code after this hook"
+                                           HighlightedLines="{Binding HighlightedLines, Mode=OneWay}"
+                                           LineActivated="OnAfterLineActivated"
+                                           Lines="{Binding CodeLines, Mode=OneWay}"
+                                           Loaded="OnAfterCodeLoaded"
+                                           SelectedLine="{Binding SelectedLine, Mode=OneWay}"
+                                           Text="{Binding Text, Mode=OneWay}"
+                                           WordWrap="{Binding WrapCode, Mode=OneWay, Source={x:Static viewsModels:ViewSettings.Current}}" />
+                      </DockPanel>
+                    </DataTemplate>
+                  </ContentControl.Resources>
+                </ContentControl>
+              </Grid>
+            </Border>
+
+            <GridSplitter x:Name="Splitter"
+                          AutomationProperties.Name="Resize C# and IL"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          ResizeBehavior="PreviousAndNext"
+                          Style="{DynamicResource Style.GridSplitter.Line}" />
+
+            <Border x:Name="IlHalf">
+              <Grid>
+              <views:MethodListingView x:Name="Listing"
+                                       Style="{StaticResource BeforeTheHook}"
+                                       DataContext="{Binding Il}"
+                                       HighlightedRows="{Binding DataContext.HighlightedIlIndexes, Mode=OneWay, ElementName=Root}"
+                                       OpenHookCommand="{Binding DataContext.OpenHookCommand, Mode=OneWay, ElementName=Root}"
+                                       PickRowCommand="{Binding DataContext.HookAtSelectionCommand, Mode=OneWay, ElementName=Root}"
+                                       RowAction="{Binding DataContext, Mode=OneWay, ElementName=Root}"
+                                       RowActionTemplate="{StaticResource RowButton}"
+                                       SelectRowCommand="{Binding DataContext.SelectIlRowCommand, Mode=OneWay, ElementName=Root}"
+                                       ShownElsewhere="{Binding DataContext.InjectionNote, Mode=OneWay, ElementName=Root}" />
+                <ContentControl x:Name="AfterListing" Content="{Binding After}" Focusable="False">
+                  <ContentControl.Resources>
+                    <DataTemplate DataType="{x:Type edCode:AfterHookViewModel}">
+                      <views:MethodListingView DataContext="{Binding Il}"
+                                               HighlightedRows="{Binding DataContext.After.HighlightedIlIndexes, Mode=OneWay, ElementName=Root}"
+                                               Loaded="OnAfterListingLoaded"
+                                               SelectRowCommand="{Binding DataContext.After.SelectIlRowCommand, Mode=OneWay, ElementName=Root}" />
+                    </DataTemplate>
+                  </ContentControl.Resources>
+                </ContentControl>
+              </Grid>
+            </Border>
+          </Grid>
+
+          <!-- Before or After cannot be shown: one sentence in place of both halves. -->
+          <TextBlock Margin="14,10"
+                     VerticalAlignment="Top"
+                     AutomationProperties.Name="Why this view is not shown"
+                     Foreground="{DynamicResource Brush.TextMuted}"
+                     Text="{Binding StageMessage, Mode=OneWay}"
+                     TextWrapping="Wrap"
+                     Visibility="{Binding StageMessage, Converter={StaticResource EmptyToCollapsed}}" />
+
+          <!-- Both halves are empty for one reason: it is said once. -->
+          <TextBlock Margin="14,10"
+                     VerticalAlignment="Top"
+                     AutomationProperties.Name="Why there is no code and no IL"
+                     Text="{Binding SharedMessage, Mode=OneWay}"
+                     TextWrapping="Wrap"
+                     Visibility="{Binding SharedMessage, Converter={StaticResource EmptyToCollapsed}}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding State}" Value="MethodNotFound">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding State}" Value="Failed">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </Grid>
+      </DockPanel>
+    </DockPanel>
+  </Border>
+</UserControl>

@@ -1,0 +1,382 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Code.MethodListingView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Oxide.Patcher.Desktop.Controls"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters">
+  <!--
+    The original IL of a method (MethodListingViewModel), one half of the code pane: the progress, the virtualized rows or the viewer's Message, by State.
+    A row shows the injection marker, instruction index, offset, opcode and operand, and selected rows can be copied as text. Where hooks are in the listing, their instructions
+    are tinted and each has a header row.
+  -->
+  <UserControl.Resources>
+    <conv:IsInRangeConverter x:Key="IsInRange" />
+    <conv:NewTextToVisibilityConverter x:Key="NewText" />
+
+    <!-- A row of the list: no frame; the row of the injection point has the accent fill and a bar of the accent colour at its left edge. -->
+    <Style x:Key="RowStyle" TargetType="ListBoxItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <EventSetter Event="SizeChanged" Handler="OnRowSizeChanged" />
+      <Setter Property="AutomationProperties.Name">
+        <Setter.Value>
+          <MultiBinding StringFormat="{}{0} {1} {2}" Mode="OneWay">
+            <Binding Path="OffsetText" />
+            <Binding Path="OpCode" />
+            <Binding Path="Operand" />
+          </MultiBinding>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="3,0,0,0" Padding="{TemplateBinding Padding}">
+              <!-- The tint of the row's hook, and over it that of the selected statement: both lie over the fill of the row, so that the injection row shows them too. -->
+              <Border x:Name="HookTint">
+              <Border x:Name="Tint">
+                <!-- The button of the selected row: beside the row where its text leaves the space, else below it, so that it covers none of the opcode and the operand. -->
+                <controls:RowActionPanel>
+                  <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
+                  <ContentControl x:Name="Action"
+                                  Margin="0,0,6,1"
+                                  Content="{Binding RowAction, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  ContentTemplate="{Binding RowActionTemplate, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  Focusable="False"
+                                  IsTabStop="False"
+                                  Visibility="Collapsed" />
+                </controls:RowActionPanel>
+              </Border>
+              </Border>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.PanelRaised}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.PanelHover}" />
+              </Trigger>
+              <DataTrigger Binding="{Binding IsInjectionPoint}" Value="True">
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.InjectionRow}" />
+                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+              </DataTrigger>
+              <DataTrigger Value="True">
+                <DataTrigger.Binding>
+                  <MultiBinding Converter="{StaticResource IsInRange}">
+                    <Binding Path="Index" />
+                    <Binding Path="HighlightedRows" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                  </MultiBinding>
+                </DataTrigger.Binding>
+                <Setter TargetName="Tint" Property="Background" Value="{DynamicResource Brush.InfoSoft}" />
+              </DataTrigger>
+              <!-- The one selected row that is part of what the code has selected (or of all, while the code says nothing) has the button. -->
+              <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                  <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
+                  <Condition Binding="{Binding SelectedItems.Count, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="1" />
+                  <Condition Value="True">
+                    <Condition.Binding>
+                      <MultiBinding Converter="{StaticResource IsInRange}">
+                        <Binding Path="Index" />
+                        <Binding Path="HighlightedRows" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                      </MultiBinding>
+                    </Condition.Binding>
+                  </Condition>
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Action" Property="Visibility" Value="Visible" />
+              </MultiDataTrigger>
+              <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                  <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
+                  <Condition Binding="{Binding SelectedItems.Count, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="1" />
+                  <Condition Binding="{Binding HighlightedRows, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="{x:Null}" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="Action" Property="Visibility" Value="Visible" />
+              </MultiDataTrigger>
+              <!-- Nothing to work with: the template would show a button all the same. -->
+              <DataTrigger Binding="{Binding RowAction, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="{x:Null}">
+                <Setter TargetName="Action" Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+              </Trigger>
+              <DataTrigger Binding="{Binding Kind}" Value="EarlierHook">
+                <Setter TargetName="HookTint" Property="Background" Value="{DynamicResource Brush.EarlierHook}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding Kind}" Value="OwnHook">
+                <Setter TargetName="HookTint" Property="Background" Value="{DynamicResource Brush.SuccessSoft}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding Kind}" Value="Removed">
+                <Setter TargetName="HookTint" Property="Background" Value="{DynamicResource Brush.DangerSoft}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding Kind}" Value="HookHeader">
+                <Setter TargetName="HookTint" Property="Background" Value="{DynamicResource Brush.HookStrip.Earlier}" />
+              </DataTrigger>
+              <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                  <Condition Binding="{Binding Kind}" Value="HookHeader" />
+                  <Condition Binding="{Binding IsOwn}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="HookTint" Property="Background" Value="{DynamicResource Brush.HookStrip.Own}" />
+              </MultiDataTrigger>
+              <!-- A header, and an instruction that is not in the listed body, take no hook. -->
+              <DataTrigger Binding="{Binding Index}" Value="-1">
+                <Setter TargetName="Action" Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="OffsetText" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Kind}" Value="Removed">
+          <Setter Property="TextDecorations" Value="Strikethrough" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsBranchTarget}" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+          <Setter Property="ToolTip" Value="A branch jumps here" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- The operand: the column shows its short form, trimmed to the width of the panel; the tooltip has the whole text (none for an instruction without an operand). -->
+    <Style x:Key="OperandText" TargetType="TextBlock">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+      <Setter Property="ToolTip" Value="{Binding Operand, Mode=OneWay}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Kind}" Value="Removed">
+          <Setter Property="TextDecorations" Value="Strikethrough" />
+          <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Operand}" Value="">
+          <Setter Property="ToolTip" Value="{x:Null}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="MarkerText" TargetType="TextBlock">
+      <Setter Property="Visibility" Value="Collapsed" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding IsInjectionPoint}" Value="True">
+          <Setter Property="Visibility" Value="Visible" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- The columns of a row and of the header above the rows: the same widths, so the header lines up with the rows at every width of the panel. -->
+    <GridLength x:Key="MarkerWidth">18</GridLength>
+    <GridLength x:Key="IndexWidth">44</GridLength>
+    <GridLength x:Key="OffsetWidth">62</GridLength>
+    <GridLength x:Key="OpcodeWidth">104</GridLength>
+
+    <!-- The number and the opcode of an instruction the shown hook removes. -->
+    <Style x:Key="IndexText" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Kind}" Value="Removed">
+          <Setter Property="TextDecorations" Value="Strikethrough" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="OpCodeText" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Chip.Modify}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Kind}" Value="Removed">
+          <Setter Property="TextDecorations" Value="Strikethrough" />
+          <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <DataTemplate x:Key="InstructionRow">
+      <Grid Height="20">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="{StaticResource MarkerWidth}" />
+          <ColumnDefinition Width="{StaticResource IndexWidth}" />
+          <ColumnDefinition Width="{StaticResource OffsetWidth}" />
+          <ColumnDefinition Width="{StaticResource OpcodeWidth}" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   AutomationProperties.Name="Injection point"
+                   FontFamily="{DynamicResource Font.Icons}"
+                   FontSize="10"
+                   Foreground="{DynamicResource Brush.Accent}"
+                   Style="{StaticResource MarkerText}"
+                   Text="&#xE76C;"
+                   ToolTip="The hook is injected before this instruction" />
+        <TextBlock Grid.Column="1"
+                   Margin="0,0,8,0"
+                   HorizontalAlignment="Right"
+                   VerticalAlignment="Center"
+                   AutomationProperties.Name="Instruction index"
+                   Style="{StaticResource IndexText}"
+                   Text="{Binding NumberText, Mode=OneWay}" />
+        <TextBlock Grid.Column="2" VerticalAlignment="Center" Style="{StaticResource OffsetText}" Text="{Binding OffsetText, Mode=OneWay}" />
+        <TextBlock Grid.Column="3" VerticalAlignment="Center" Style="{StaticResource OpCodeText}" Text="{Binding OpCode, Mode=OneWay}" />
+        <TextBlock Grid.Column="4" Margin="0,0,8,0" VerticalAlignment="Center" Style="{StaticResource OperandText}" Text="{Binding ShortOperand, Mode=OneWay}" />
+        <!-- The header of a hook, over all the columns. -->
+        <DockPanel x:Name="Header" Grid.ColumnSpan="5" Visibility="Collapsed">
+          <Button x:Name="Open"
+                  Margin="4,0,4,0"
+                  AutomationProperties.Name="{Binding HookName, Mode=OneWay, StringFormat=Open {0}}"
+                  Command="{Binding OpenHookCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                  CommandParameter="{Binding Hook}"
+                  Content="Open"
+                  DockPanel.Dock="Right"
+                  Style="{DynamicResource Style.Button.Strip}" />
+          <TextBlock x:Name="Detail"
+                     Margin="8,0,0,0"
+                     VerticalAlignment="Center"
+                     DockPanel.Dock="Right"
+                     FontFamily="Segoe UI"
+                     FontSize="11"
+                     Foreground="{DynamicResource Brush.Info}"
+                     Text="{Binding Detail, Mode=OneWay}" />
+          <TextBlock x:Name="HookName"
+                     Margin="17,0,0,0"
+                     VerticalAlignment="Center"
+                     FontFamily="Segoe UI"
+                     FontSize="11"
+                     FontWeight="SemiBold"
+                     Foreground="{DynamicResource Brush.Info}"
+                     Text="{Binding HookName, Mode=OneWay}"
+                     TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+      </Grid>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Kind}" Value="HookHeader">
+          <Setter TargetName="Header" Property="Visibility" Value="Visible" />
+        </DataTrigger>
+        <MultiDataTrigger>
+          <MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding Kind}" Value="HookHeader" />
+            <Condition Binding="{Binding IsOwn}" Value="True" />
+          </MultiDataTrigger.Conditions>
+          <Setter TargetName="Open" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="Detail" Property="Foreground" Value="{DynamicResource Brush.Success}" />
+          <Setter TargetName="Detail" Property="Margin" Value="8,0,10,0" />
+          <Setter TargetName="HookName" Property="Foreground" Value="{DynamicResource Brush.Success}" />
+        </MultiDataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <!-- The text of a state without rows: in the colour of what happened. -->
+    <Style x:Key="StateMessage" TargetType="TextBlock">
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+      <Setter Property="Visibility" Value="Collapsed" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding State}" Value="GameFolderNotSet">
+          <Setter Property="Visibility" Value="Visible" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding State}" Value="MethodNotFound">
+          <Setter Property="Visibility" Value="Visible" />
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding State}" Value="Failed">
+          <Setter Property="Visibility" Value="Visible" />
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Resources>
+
+  <Grid>
+    <!-- Loading. -->
+    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel.Style>
+        <Style TargetType="StackPanel">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding State}" Value="Loading">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </StackPanel.Style>
+      <ProgressBar Width="120" Height="3" Margin="0,0,0,8" AutomationProperties.Name="Loading the original IL" IsIndeterminate="True" />
+      <TextBlock Style="{DynamicResource Style.Text.Muted}" Text="Loading the original IL…" />
+    </StackPanel>
+
+    <!-- Nothing to list: the viewer says why. -->
+    <TextBlock Margin="14,10" VerticalAlignment="Top" Style="{StaticResource StateMessage}" Text="{Binding Message, Mode=OneWay}" />
+
+    <!-- The rows. -->
+    <DockPanel>
+      <DockPanel.Style>
+        <Style TargetType="DockPanel">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding State}" Value="Ready">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </DockPanel.Style>
+      <TextBlock DockPanel.Dock="Top" Margin="12,0,12,6" Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap" Text="{Binding Message, Mode=OneWay}">
+        <TextBlock.Visibility>
+          <MultiBinding Converter="{StaticResource NewText}">
+            <Binding Path="Message" />
+            <Binding Path="ShownElsewhere" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+          </MultiBinding>
+        </TextBlock.Visibility>
+      </TextBlock>
+      <!-- The names of the columns. It sits above the list, so it does not scroll; the 3 at its left is the bar that the row of the injection point has. -->
+      <Border x:Name="ColumnHeader" DockPanel.Dock="Top" Height="22" Padding="3,0,0,0" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="{StaticResource MarkerWidth}" />
+            <ColumnDefinition Width="{StaticResource IndexWidth}" />
+            <ColumnDefinition Width="{StaticResource OffsetWidth}" />
+            <ColumnDefinition Width="{StaticResource OpcodeWidth}" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="1"
+                     Margin="0,0,8,0"
+                     HorizontalAlignment="Right"
+                     VerticalAlignment="Center"
+                     AutomationProperties.Name="Index column header"
+                     Style="{DynamicResource Style.Text.Section}"
+                     Text="#"
+                     ToolTip="Instruction index: what the injection index and the branch targets (-&gt; n) count" />
+          <TextBlock Grid.Column="2" VerticalAlignment="Center" AutomationProperties.Name="Offset column header" Style="{DynamicResource Style.Text.Section}" Text="Offset" ToolTip="The IL offset of the instruction" />
+          <TextBlock Grid.Column="3" VerticalAlignment="Center" AutomationProperties.Name="Opcode column header" Style="{DynamicResource Style.Text.Section}" Text="Opcode" />
+          <TextBlock Grid.Column="4" VerticalAlignment="Center" AutomationProperties.Name="Operand column header" Style="{DynamicResource Style.Text.Section}" Text="Operand" />
+        </Grid>
+      </Border>
+      <ListBox x:Name="Rows"
+               Background="Transparent"
+               BorderThickness="0"
+               FontFamily="{DynamicResource Font.Mono}"
+               FontSize="12"
+               AutomationProperties.Name="Original IL instructions"
+               ItemContainerStyle="{StaticResource RowStyle}"
+               ItemTemplate="{StaticResource InstructionRow}"
+               ItemsSource="{Binding Lines}"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               SelectionChanged="OnSelectionChanged"
+               KeyDown="OnRowsKeyDown"
+               PreviewMouseLeftButtonDown="OnRowsPress"
+               SelectionMode="Extended"
+               VirtualizingPanel.IsVirtualizing="True">
+        <ListBox.CommandBindings>
+          <CommandBinding Command="ApplicationCommands.Copy" CanExecute="OnCopyCanExecute" Executed="OnCopyExecuted" />
+        </ListBox.CommandBindings>
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem AutomationProperties.Name="Copy the selected rows" Command="ApplicationCommands.Copy" Header="Copy" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+      </ListBox>
+    </DockPanel>
+  </Grid>
+</UserControl>

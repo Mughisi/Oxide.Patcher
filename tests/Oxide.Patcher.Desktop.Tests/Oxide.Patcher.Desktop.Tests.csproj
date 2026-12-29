@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- WPF tests: Windows only (the Ubuntu CI job builds this project but does not run it). -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <UseWPF>true</UseWPF>
+    <OutputType>Exe</OutputType>
+    <!-- This assembly is also the sample game the tests decompile and hook. A game is built optimised, and unoptimised code has other instructions and statements: the same in Debug. -->
+    <Optimize>true</Optimize>
+    <RootNamespace>Oxide.Patcher.Desktop.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The WPF SDK leaves System.IO out of the implicit usings (System.Windows.Shapes.Path would clash); nothing here imports that namespace. -->
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Oxide.Patcher.Desktop\Oxide.Patcher.Desktop.csproj" />
+  </ItemGroup>
+
+</Project>

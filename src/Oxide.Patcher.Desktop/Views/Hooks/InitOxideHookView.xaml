@@ -1,0 +1,41 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Hooks.InitOxideHookView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:behaviors="clr-namespace:Oxide.Patcher.Desktop.Behaviors"
+             xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Hooks"
+             behaviors:CommitOn.Editor="{Binding}">
+  <!--
+    The editor of the Initialize Oxide hook (the data context is the InitOxideHookViewModel) as cards: "Where" (the line the hook is at),
+    "In scope here" (what the code has there) and "Hook" (the name of the Oxide hook call and what every hook has). The errors are listed under the cards. Typing is checked as it goes and
+    applied when a box loses the focus, on Enter and on Ctrl+S; a choice or a switch applies at once. See CommitOn.
+  -->
+  <ScrollViewer Background="{DynamicResource Brush.Panel}" VerticalScrollBarVisibility="Auto">
+    <Grid Margin="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="640" />
+      </Grid.ColumnDefinitions>
+      <StackPanel>
+        <views:WhereCardView Margin="0,0,0,12" />
+
+        <views:ScopeCardView Margin="0,0,0,12" />
+
+        <views:HookCardView>
+          <views:HookCardView.Top>
+            <StackPanel Margin="0,0,0,12">
+              <TextBlock Margin="0,0,0,4" FontSize="12" Style="{DynamicResource Style.Text.Muted}" Text="Oxide hook name" />
+              <TextBox AutomationProperties.Name="Hook name"
+                       behaviors:CommitOn.Triggers="LostFocus, Enter, BeforeSave"
+                       FontFamily="{DynamicResource Font.Mono}"
+                       IsReadOnly="{Binding IsReadOnly, Mode=OneWay}"
+                       Text="{Binding HookName, UpdateSourceTrigger=PropertyChanged}"
+                       ToolTip="The name of the Oxide hook call. Plugins listen for this name." />
+            </StackPanel>
+          </views:HookCardView.Top>
+        </views:HookCardView>
+
+        <views:ValidationErrorsView Margin="0,12,0,0" />
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

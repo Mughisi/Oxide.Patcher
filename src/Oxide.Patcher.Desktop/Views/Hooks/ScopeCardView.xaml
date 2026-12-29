@@ -1,0 +1,88 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Hooks.ScopeCardView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters"
+             xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Hooks"
+             Focusable="False">
+  <!--
+    "In scope here" of a hook editor (the data context is the HookEditorViewModel): what the code has at the hook's place (the ScopeViewModel of the code of the method), one row each with
+    its name, type and where it comes from, muted when it cannot be used there; or why there are none. With an AddCommand a row the command takes is a button that adds it.
+  -->
+  <UserControl.Resources>
+    <conv:InvertBoolConverter x:Key="Invert" />
+    <conv:BreakableNameConverter x:Key="Breakable" />
+
+    <DataTemplate x:Key="Row">
+      <Button x:Name="Line"
+              AutomationProperties.Name="{Binding Name, StringFormat='Add {0} to the argument string'}"
+              Command="{Binding AddCommand, RelativeSource={RelativeSource AncestorType=views:ScopeCardView}}"
+              CommandParameter="{Binding}"
+              Style="{DynamicResource Style.Button.ScopeRow}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" SharedSizeGroup="ScopeName" />
+            <ColumnDefinition Width="Auto" SharedSizeGroup="ScopeType" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock MinWidth="60"
+                     MaxWidth="104"
+                     Margin="0,1,12,0"
+                     HorizontalAlignment="Left"
+                     FontWeight="SemiBold"
+                     Style="{DynamicResource Style.Text.Mono}"
+                     Text="{Binding Name, Mode=OneWay}"
+                     TextWrapping="Wrap" />
+          <TextBlock Grid.Column="1"
+                     MinWidth="84"
+                     MaxWidth="124"
+                     Margin="0,1,12,0"
+                     HorizontalAlignment="Left"
+                     Style="{DynamicResource Style.Text.Mono}"
+                     Text="{Binding Type, Mode=OneWay, Converter={StaticResource Breakable}}"
+                     TextWrapping="Wrap" />
+          <TextBlock Grid.Column="2" FontSize="12" Text="{Binding Note, Mode=OneWay}" TextWrapping="Wrap" />
+          <TextBlock x:Name="Add" Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource Brush.Info}" Text="+ add" />
+        </Grid>
+      </Button>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding IsAvailable}" Value="False">
+          <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+        </DataTrigger>
+        <Trigger SourceName="Line" Property="Command" Value="{x:Null}">
+          <Setter TargetName="Add" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="Line" Property="AutomationProperties.Name" Value="{Binding Name}" />
+        </Trigger>
+        <Trigger SourceName="Line" Property="IsEnabled" Value="False">
+          <Setter TargetName="Add" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="Line" Property="AutomationProperties.Name" Value="{Binding Name}" />
+        </Trigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <HeaderedContentControl Header="IN SCOPE HERE" Style="{DynamicResource Style.HeaderedContentControl.Card}">
+    <StackPanel IsEnabled="{Binding IsDetached, Mode=OneWay, Converter={StaticResource Invert}}">
+      <ItemsControl AutomationProperties.Name="In scope here"
+                    Focusable="False"
+                    Grid.IsSharedSizeScope="True"
+                    ItemTemplate="{StaticResource Row}"
+                    ItemsSource="{Binding OriginalCode.Scope.Rows}" />
+      <TextBlock AutomationProperties.Name="Why nothing is in scope"
+                 FontSize="12"
+                 Text="{Binding OriginalCode.Scope.Message, Mode=OneWay}"
+                 TextWrapping="Wrap">
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding OriginalCode.Scope.Message}" Value="{x:Null}">
+                <Setter Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+    </StackPanel>
+  </HeaderedContentControl>
+</UserControl>

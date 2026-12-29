@@ -1,0 +1,261 @@
+<Window x:Class="Oxide.Patcher.Desktop.LauncherWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Behaviors"
+        xmlns:viewsProjects="clr-namespace:Oxide.Patcher.Desktop.Views.Projects"
+        Title="Oxide Patcher"
+        Width="1100"
+        Height="680"
+        MinWidth="760"
+        MinHeight="480"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Brush.Surface}"
+        Foreground="{DynamicResource Brush.Text}">
+  <!--
+    The launcher: no title bar. The top 34 pixels are a draggable title area (WindowChrome), and the window controls are the three buttons at the
+    top right. The cards show facts about each recent project; nothing is checked until the project is opened.
+  -->
+  <shell:WindowChrome.WindowChrome>
+    <shell:WindowChrome CaptionHeight="34"
+                        ResizeBorderThickness="6"
+                        GlassFrameThickness="0"
+                        CornerRadius="0"
+                        UseAeroCaptionButtons="False" />
+  </shell:WindowChrome.WindowChrome>
+  <Window.CommandBindings>
+    <CommandBinding Command="{x:Static SystemCommands.MinimizeWindowCommand}" Executed="OnMinimize" />
+    <CommandBinding Command="{x:Static SystemCommands.MaximizeWindowCommand}" Executed="OnMaximize" />
+    <CommandBinding Command="{x:Static SystemCommands.RestoreWindowCommand}" Executed="OnRestore" />
+    <CommandBinding Command="{x:Static SystemCommands.CloseWindowCommand}" Executed="OnClose" />
+  </Window.CommandBindings>
+
+  <!-- A hairline round the window (there is no frame); while it is maximised there is none, and room for the part of the window that then lies outside the screen (WindowOverhang). -->
+  <Border BorderBrush="{DynamicResource Brush.Border}">
+    <Border.Style>
+      <Style TargetType="Border">
+        <Setter Property="BorderThickness" Value="1" />
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="{x:Static views:WindowOverhang.Maximized}" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </Border.Style>
+    <Grid x:Name="LauncherBody" FocusManager.FocusedElement="{Binding ElementName=SearchBox}">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="290" />
+      </Grid.ColumnDefinitions>
+
+      <!--
+        The cards. The first 34 pixels (the title area) are left empty so that the window can be dragged by them. The search box stops 18 pixels short of the column: the scroll bar of a long
+        list stands there, beside cards that are as wide as the box.
+      -->
+      <Grid Grid.Column="0" Margin="28,34,4,0">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+          <TextBlock Style="{DynamicResource Style.Text.Heading}" Text="Oxide Patcher" />
+          <TextBlock Style="{DynamicResource Style.Text.Muted}" Margin="0,2,0,0" Text="Open a recent project, or pick a project file." />
+        </StackPanel>
+
+        <Grid Grid.Row="1" Margin="0,0,18,8">
+          <TextBox x:Name="SearchBox"
+                   Padding="34,7,10,7"
+                   AutomationProperties.Name="Search projects"
+                   Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" />
+          <TextBlock Margin="12,0,0,0"
+                     VerticalAlignment="Center"
+                     IsHitTestVisible="False"
+                     FontFamily="{DynamicResource Font.Icons}"
+                     Foreground="{DynamicResource Brush.TextMuted}"
+                     Text="&#xE721;" />
+          <TextBlock Margin="34,0,0,0"
+                     VerticalAlignment="Center"
+                     IsHitTestVisible="False"
+                     Foreground="{DynamicResource Brush.TextMuted}"
+                     Text="Search projects">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding SearchText}" Value="">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </Grid>
+
+        <Grid Grid.Row="2">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <!-- One card to a row, on the edges of the search box. -->
+            <ItemsControl Width="{Binding ActualWidth, ElementName=SearchBox}"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Top"
+                          AutomationProperties.Name="Recent projects"
+                          ItemsSource="{Binding Projects}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <viewsProjects:ProjectCardView />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+
+          <!-- The empty list: nothing recent yet, or nothing that matches the search. -->
+          <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                <Setter Property="Text" Value="No project matches the search." />
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Projects.Count}" Value="0">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                  <MultiDataTrigger>
+                    <MultiDataTrigger.Conditions>
+                      <Condition Binding="{Binding Projects.Count}" Value="0" />
+                      <Condition Binding="{Binding SearchText}" Value="" />
+                    </MultiDataTrigger.Conditions>
+                    <Setter Property="Text" Value="No recent projects yet. Use Open a project or hook file to start." />
+                  </MultiDataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+        </Grid>
+
+        <!-- What went wrong in the last command (a file that would not open), in the view-model's words. -->
+        <TextBlock Grid.Row="3" Margin="0,8,18,16" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Danger}" Text="{Binding Error, Mode=OneWay}">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Error}" Value="{x:Null}">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+      </Grid>
+
+      <!-- The actions rail: full height, with the window controls at the top right. -->
+      <Border Grid.Column="1"
+              Background="{DynamicResource Brush.Panel}"
+              BorderBrush="{DynamicResource Brush.Border}"
+              BorderThickness="1,0,0,0">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="34" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <StackPanel Grid.Row="0" HorizontalAlignment="Right" Orientation="Horizontal">
+            <Button AutomationProperties.Name="Minimize"
+                    Content="&#xE921;"
+                    Style="{DynamicResource Style.Button.Caption}"
+                    Command="{x:Static SystemCommands.MinimizeWindowCommand}" />
+            <Grid>
+              <Grid.Style>
+                <Style TargetType="Grid">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Grid.Style>
+              <Button AutomationProperties.Name="Maximize"
+                      Content="&#xE922;"
+                      Style="{DynamicResource Style.Button.Caption}"
+                      Command="{x:Static SystemCommands.MaximizeWindowCommand}" />
+            </Grid>
+            <Grid>
+              <Grid.Style>
+                <Style TargetType="Grid">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Grid.Style>
+              <Button AutomationProperties.Name="Restore"
+                      Content="&#xE923;"
+                      Style="{DynamicResource Style.Button.Caption}"
+                      Command="{x:Static SystemCommands.RestoreWindowCommand}" />
+            </Grid>
+            <Button AutomationProperties.Name="Close"
+                    Content="&#xE8BB;"
+                    Style="{DynamicResource Style.Button.CaptionClose}"
+                    Command="{x:Static SystemCommands.CloseWindowCommand}" />
+          </StackPanel>
+
+          <DockPanel Grid.Row="1" Margin="12,14,12,16">
+            <!-- Where the facts on the cards come from. Nothing here is checked against the game. -->
+            <DockPanel DockPanel.Dock="Bottom" Margin="10,12,10,4">
+              <!-- The icon is centred on the first line of the text: both are given the height of one line. -->
+              <Border DockPanel.Dock="Left" Height="16" VerticalAlignment="Top">
+                <TextBlock VerticalAlignment="Center"
+                           FontFamily="{DynamicResource Font.Icons}"
+                           FontSize="12"
+                           Foreground="{DynamicResource Brush.TextMuted}"
+                           Text="&#xE946;" />
+              </Border>
+              <TextBlock Margin="8,0,0,0"
+                         FontSize="12"
+                         LineHeight="16"
+                         LineStackingStrategy="BlockLineHeight"
+                         Foreground="{DynamicResource Brush.TextMuted}"
+                         TextWrapping="Wrap"
+                         Text="Cards show when you last opened a project and how many hooks it had then. Nothing here is checked against your game files." />
+            </DockPanel>
+
+            <StackPanel>
+              <TextBlock Style="{DynamicResource Style.Text.Section}" Margin="10,0,0,6" Text="START" />
+              <Button AutomationProperties.Name="Open a project or hook file"
+                      Style="{DynamicResource Style.Button.Rail}"
+                      Command="{Binding OpenFileCommand}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Border Grid.Column="0"
+                          Width="22"
+                          Height="22"
+                          Margin="0,0,12,0"
+                          VerticalAlignment="Top"
+                          Background="{DynamicResource Brush.PanelHover}"
+                          CornerRadius="5">
+                    <TextBlock HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               FontFamily="{DynamicResource Font.Icons}"
+                               FontSize="12"
+                               Foreground="{DynamicResource Brush.Info}"
+                               Text="&#xE838;" />
+                  </Border>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock TextWrapping="Wrap" Text="Open a project or hook file…" />
+                    <TextBlock Style="{DynamicResource Style.Text.Muted}" FontSize="12" TextWrapping="Wrap" Text="An .opproj project, or a .opj you saved earlier" />
+                  </StackPanel>
+                </Grid>
+              </Button>
+            </StackPanel>
+          </DockPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

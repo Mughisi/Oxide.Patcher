@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Oxide.Patcher.Decompile</RootNamespace>
+    <AssemblyName>Oxide.Patcher.Decompile</AssemblyName>
+    <Description>UI-free decompiler layer of Oxide Patcher: ILSpy over Core's assembly source, with the statement-to-IL map, the code browser model and the hook-to-line mapping.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Oxide.Patcher.Decompile.Tests" />
+    <InternalsVisibleTo Include="Oxide.Patcher.App.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ICSharpCode.Decompiler" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Oxide.Patcher.Core\Oxide.Patcher.Core.csproj" />
+  </ItemGroup>
+
+</Project>

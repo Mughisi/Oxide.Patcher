@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Oxide.Patcher.App.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="xunit.v3" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Oxide.Patcher.App\Oxide.Patcher.App.csproj" />
+    <!-- The Roslyn corpus helpers (CorpusCompiler, FakeOxideCore) that build small game assemblies. -->
+    <ProjectReference Include="..\Oxide.Patcher.Core.Tests\Oxide.Patcher.Core.Tests.csproj" />
+  </ItemGroup>
+
+</Project>

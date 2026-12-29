@@ -1,0 +1,77 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Code.TypeTabView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters"
+             xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Code">
+  <!--
+    The tab of a type (the data context is the TypeInfoViewModel): its declaration, then a list of its members for each kind it has. A long list scrolls by itself and builds only the rows on the
+    screen; the wheel goes on to the page when a list is at its end. A double click, Enter or F12 on a method, property, event or nested type opens it.
+  -->
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <conv:EmptyToCollapsedConverter x:Key="EmptyToCollapsed" />
+  </UserControl.Resources>
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="18,10,18,10" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
+      <StackPanel>
+        <!-- Where the type is, written as in the header of a method. -->
+        <TextBlock FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis">
+          <TextBlock.Text>
+            <MultiBinding Mode="OneWay" StringFormat="{}{0} › {1}">
+              <Binding Path="Assembly" />
+              <Binding Path="FullName" />
+            </MultiBinding>
+          </TextBlock.Text>
+        </TextBlock>
+        <TextBlock Margin="0,4,0,0"
+                   FontFamily="{DynamicResource Font.Mono}"
+                   FontSize="13"
+                   Text="{Binding Declaration, Mode=OneWay}"
+                   TextWrapping="Wrap"
+                   Visibility="{Binding Declaration, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}" />
+      </StackPanel>
+    </Border>
+    <ProgressBar DockPanel.Dock="Top"
+                 Height="3"
+                 AutomationProperties.Name="Reading the type"
+                 IsIndeterminate="True"
+                 Visibility="{Binding IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+    <TextBlock DockPanel.Dock="Top"
+               Margin="14,10"
+               Foreground="{DynamicResource Brush.Warning}"
+               Text="{Binding Message, Mode=OneWay}"
+               TextWrapping="Wrap"
+               Visibility="{Binding Message, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}" />
+    <ScrollViewer x:Name="Page" Focusable="False" VerticalScrollBarVisibility="Auto">
+      <ItemsControl Margin="0,0,0,8" IsTabStop="False" ItemsSource="{Binding Members}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <StackPanel>
+              <TextBlock Margin="14,10,0,4" Style="{DynamicResource Style.Text.Section}" Text="{Binding Title, Mode=OneWay}" />
+              <ListView MaxHeight="300"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        AutomationProperties.Name="{Binding Title, Mode=OneWay}"
+                        ItemContainerStyle="{DynamicResource Style.ListBoxItem.Row}"
+                        ItemsSource="{Binding Members}"
+                        KeyDown="OnKeyDown"
+                        MouseDoubleClick="OnDoubleClick"
+                        PreviewMouseWheel="OnWheel"
+                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListView.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Margin="12,1" Background="Transparent" Orientation="Horizontal" ToolTip="{Binding Display, Mode=OneWay}">
+                      <views:CodeKindIcon Margin="0,0,6,0" Kind="{Binding Kind, Mode=OneWay}" />
+                      <TextBlock FontFamily="{DynamicResource Font.Mono}" FontSize="12" Text="{Binding Display, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ListView.ItemTemplate>
+              </ListView>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </DockPanel>
+</UserControl>

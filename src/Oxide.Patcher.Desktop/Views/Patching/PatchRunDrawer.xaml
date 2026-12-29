@@ -1,0 +1,445 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Patching.PatchRunDrawer"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Oxide.Patcher.Desktop.Controls"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters"
+             xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Commands">
+  <!--
+    The bottom drawer of the editor (PatchRunViewModel): the results of the patch run. A progress line, a strip with the tabs (Patch log, Problems, ILVerify), the summary and the
+    buttons, a band that says what the run did to the disk, and the tab in front. The window owns the strip of the layout the drawer sits in (PatchDrawerCommands).
+  -->
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+    <conv:PatchEmptyTextConverter x:Key="EmptyText" />
+    <conv:IsZeroConverter x:Key="IsZero" />
+    <conv:EmptyToCollapsedConverter x:Key="EmptyToCollapsed" />
+    <conv:BoolToCollapsedConverter x:Key="FalseToVisibility" />
+
+    <!-- A row of a list: no frame, a fill for the pointer and the selection, a bar of the accent colour at the left edge of the selected row, and a line under it. -->
+    <Style x:Key="RowStyle" TargetType="ListBoxItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <EventSetter Event="MouseDoubleClick" Handler="OnRowDoubleClick" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2,0,0,0">
+              <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+              </Border>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.PanelRaised}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.PanelHover}" />
+                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- A screen reader hears the title of a problem: the hook, or the code of a diagnostic about none. -->
+    <Style x:Key="ProblemRowStyle" TargetType="ListBoxItem" BasedOn="{StaticResource RowStyle}">
+      <Setter Property="AutomationProperties.Name" Value="{Binding Title, Mode=OneWay}" />
+    </Style>
+
+    <!-- The text of a reason or a message: wraps, three lines at most, an ellipsis where it is cut (the full text is the tooltip, set when the row loads). -->
+    <Style x:Key="LongText" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="LineHeight" Value="16" />
+      <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+      <Setter Property="MaxHeight" Value="48" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
+    <!-- The mark of a problem: a cross for the hook at fault and for an error, a dash for a hook another one took along, an exclamation mark for a skipped hook and a warning. -->
+    <Style x:Key="ProblemMark" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="LineHeight" Value="16" />
+      <Setter Property="LineStackingStrategy" Value="BlockLineHeight" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+      <Setter Property="Text" Value="!" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Kind}" Value="AtFault">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+          <Setter Property="Text" Value="×" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Kind}" Value="BecauseOfAnother">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+          <Setter Property="Text" Value="–" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsError}" Value="True">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+          <Setter Property="Text" Value="×" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- A problem of the run: its mark, what it is about, what happened, and the way to the hook. -->
+    <DataTemplate x:Key="ProblemRow">
+      <Grid Margin="10,5,10,5">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="20" />
+          <ColumnDefinition Width="Auto" MaxWidth="240" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="Glyph" Grid.Column="0" VerticalAlignment="Top" Style="{StaticResource ProblemMark}" />
+        <TextBlock Grid.Column="1"
+                   Margin="0,0,10,0"
+                   VerticalAlignment="Top"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   LineHeight="16"
+                   LineStackingStrategy="BlockLineHeight"
+                   Style="{DynamicResource Style.Text.Mono}"
+                   Text="{Binding Title, Mode=OneWay}"
+                   TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="2" Loaded="OnLongTextLoaded" Style="{StaticResource LongText}" Text="{Binding Text, Mode=OneWay}" />
+        <Button Grid.Column="3"
+                Margin="10,0,0,0"
+                Padding="9,2"
+                VerticalAlignment="Top"
+                Command="{Binding DataContext.GoToHookCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                CommandParameter="{Binding Hook}"
+                Content="{Binding ActionText, Mode=OneWay}"
+                FontSize="12"
+                Visibility="{Binding ActionText, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}">
+          <AutomationProperties.Name>
+            <MultiBinding StringFormat="{}{0}: {1}" Mode="OneWay">
+              <Binding Path="ActionText" />
+              <Binding Path="Title" />
+            </MultiBinding>
+          </AutomationProperties.Name>
+        </Button>
+      </Grid>
+    </DataTemplate>
+
+    <!-- The band under the strip, there only when it has something to say. -->
+    <Style x:Key="ResultBand" TargetType="Border">
+      <Setter Property="Padding" Value="12,5" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}" />
+      <Setter Property="BorderThickness" Value="0,0,0,1" />
+      <Style.Triggers>
+        <MultiDataTrigger>
+          <MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding ResultNote}" Value="" />
+            <Condition Binding="{Binding ErrorMessage}" Value="{x:Null}" />
+            <Condition Binding="{Binding CopyError}" Value="{x:Null}" />
+          </MultiDataTrigger.Conditions>
+          <Setter Property="Visibility" Value="Collapsed" />
+        </MultiDataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- What the run did to the disk: two lines at most, the whole text in the tooltip; red for a failed run, the colour of warnings for a cancelled one. -->
+    <Style x:Key="ResultLine" TargetType="TextBlock" BasedOn="{StaticResource LongText}">
+      <Setter Property="MaxHeight" Value="32" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding State}" Value="Failed">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding State}" Value="Cancelled">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- Why something failed: wrapped, the whole text in the tooltip. -->
+    <Style x:Key="ErrorLine" TargetType="TextBlock" BasedOn="{StaticResource LongText}">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+    </Style>
+
+    <!-- What the log tab says while there is no log. -->
+    <Style x:Key="EmptyLogText" TargetType="TextBlock">
+      <Setter Property="Visibility" Value="Collapsed" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Log}" Value="">
+          <Setter Property="Visibility" Value="Visible" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+  </UserControl.Resources>
+
+  <Grid Background="{DynamicResource Brush.Panel}">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="36" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- The strip: the tabs, the summary of the run, Cancel while it runs, Copy log and Close. -->
+    <Border Grid.Row="0" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0" Orientation="Horizontal">
+          <RadioButton x:Name="LogTab"
+                       AutomationProperties.Name="Patch log tab"
+                       GroupName="PatchDrawerTab"
+                       IsChecked="True"
+                       Style="{DynamicResource Style.RadioButton.Tab}">
+            <TextBlock VerticalAlignment="Center" Text="Patch log" />
+          </RadioButton>
+          <RadioButton x:Name="ProblemsTab"
+                       AutomationProperties.Name="Problems tab"
+                       GroupName="PatchDrawerTab"
+                       Style="{DynamicResource Style.RadioButton.Tab}">
+            <TextBlock VerticalAlignment="Center" Text="{Binding ProblemRows.Count, Mode=OneWay, StringFormat=Problems ({0})}" />
+          </RadioButton>
+          <RadioButton x:Name="VerifierTab"
+                       AutomationProperties.Name="ILVerify tab"
+                       GroupName="PatchDrawerTab"
+                       Style="{DynamicResource Style.RadioButton.Tab}">
+            <TextBlock VerticalAlignment="Center" Text="ILVerify" />
+          </RadioButton>
+        </StackPanel>
+
+        <!-- The summary gets the width that is left, so that a long one is cut with an ellipsis (the whole text is its tooltip). -->
+        <TextBlock x:Name="Summary" Grid.Column="1" Margin="18,0,12,0" VerticalAlignment="Center" FontSize="12" Text="{Binding PanelSummary, Mode=OneWay}" TextTrimming="CharacterEllipsis">
+          <TextBlock.ToolTip>
+            <ToolTip>
+              <TextBlock MaxWidth="560" TextWrapping="Wrap" Text="{Binding PlacementTarget.Text, RelativeSource={RelativeSource AncestorType=ToolTip}, Mode=OneWay}" />
+            </ToolTip>
+          </TextBlock.ToolTip>
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="Failed">
+                  <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Completed">
+                  <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="Stale">
+                  <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+
+        <Button Grid.Column="2"
+                Margin="0,0,6,0"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Cancel the patch run"
+                Command="{Binding CancelCommand}"
+                Content="Cancel"
+                Style="{DynamicResource Style.Button.Ghost}"
+                Visibility="{Binding IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+        <Button Grid.Column="3"
+                Margin="0,0,6,0"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Copy log"
+                Command="{Binding CopyLogCommand}"
+                Content="Copy log"
+                Style="{DynamicResource Style.Button.GhostDimmable}"
+                ToolTip="Copy the whole patch log"
+                Visibility="{Binding IsRunning, Mode=OneWay, Converter={StaticResource FalseToVisibility}}" />
+        <Button Grid.Column="4"
+                Margin="0,0,6,0"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Close the patch results"
+                Command="{x:Static views:PatchDrawerCommands.Close}"
+                Content="&#xE711;"
+                Style="{DynamicResource Style.Button.Icon}"
+                ToolTip="Close the results (Esc)" />
+      </Grid>
+    </Border>
+
+    <!-- The progress of the run, a line as wide as the drawer, so that a narrow window has room for the stage and Cancel; full and green when the run is done. -->
+    <Grid Grid.Row="0" Height="3" VerticalAlignment="Top">
+      <ProgressBar x:Name="Progress"
+                   Height="3"
+                   MinHeight="0"
+                   AutomationProperties.Name="Patch progress"
+                   Maximum="{Binding ProgressTotal, Mode=OneWay}"
+                   IsIndeterminate="{Binding ProgressTotal, Mode=OneWay, Converter={StaticResource IsZero}}"
+                   Value="{Binding ProgressDone, Mode=OneWay}"
+                   Visibility="{Binding IsRunning, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
+      <Grid>
+        <Grid.Style>
+          <Style TargetType="Grid">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding State}" Value="Completed">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding State}" Value="Stale">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Grid.Style>
+        <ProgressBar Height="3" MinHeight="0" AutomationProperties.Name="Patch finished" Foreground="{DynamicResource Brush.Success}" Maximum="1" Value="1" />
+      </Grid>
+    </Grid>
+
+    <!-- What the run did to the disk, why it failed, and why the log could not be copied. -->
+    <Border Grid.Row="1" Style="{StaticResource ResultBand}">
+      <!-- How high it may be follows the height of the drawer (the code behind): the log keeps lines in sight. The answer to Copy log is first. -->
+      <ScrollViewer x:Name="BandScroll" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+          <TextBlock x:Name="CopyErrorText" Style="{StaticResource ErrorLine}" Text="{Binding CopyError, Mode=OneWay}" Visibility="{Binding CopyError, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}" />
+          <TextBlock x:Name="ResultText" Style="{StaticResource ResultLine}" Text="{Binding ResultSummary, Mode=OneWay}" Visibility="{Binding ResultNote, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}">
+            <TextBlock.ToolTip>
+              <ToolTip>
+                <TextBlock MaxWidth="560" TextWrapping="Wrap" Text="{Binding PlacementTarget.Text, RelativeSource={RelativeSource AncestorType=ToolTip}, Mode=OneWay}" />
+              </ToolTip>
+            </TextBlock.ToolTip>
+          </TextBlock>
+          <TextBlock x:Name="RunErrorText" Style="{StaticResource ErrorLine}" Text="{Binding ErrorMessage, Mode=OneWay}" Visibility="{Binding ErrorMessage, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}">
+            <TextBlock.ToolTip>
+              <ToolTip>
+                <TextBlock MaxWidth="560" TextWrapping="Wrap" Text="{Binding PlacementTarget.Text, RelativeSource={RelativeSource AncestorType=ToolTip}, Mode=OneWay}" />
+              </ToolTip>
+            </TextBlock.ToolTip>
+          </TextBlock>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+
+    <!-- The patch log: read-only text to read, select and copy; one line a fact, so no wrapping. -->
+    <Grid Grid.Row="2">
+      <Grid.Style>
+        <Style TargetType="Grid">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsChecked, ElementName=LogTab}" Value="True">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Grid.Style>
+      <!-- The room under the text is for the horizontal scroll bar, which lies over the view: the newest line stays clear of it. -->
+      <controls:LogView x:Name="LogText"
+                        Padding="10,4,10,12"
+                        AutomationProperties.Name="Patch log text"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        FontFamily="{DynamicResource Font.Mono}"
+                        FontSize="12"
+                        Kinds="{Binding LogKinds, Mode=OneWay}"
+                        Log="{Binding Log, Mode=OneWay}">
+        <controls:LogView.ContextMenu>
+          <ContextMenu>
+            <MenuItem AutomationProperties.Name="Copy the selected log text" Command="ApplicationCommands.Copy" CommandTarget="{Binding PlacementTarget.TextArea, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="Copy" />
+            <MenuItem AutomationProperties.Name="Select the whole log" Command="ApplicationCommands.SelectAll" CommandTarget="{Binding PlacementTarget.TextArea, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Header="Select all" />
+          </ContextMenu>
+        </controls:LogView.ContextMenu>
+      </controls:LogView>
+      <TextBlock IsHitTestVisible="False" Style="{StaticResource EmptyLogText}">
+        <TextBlock.Text>
+          <Binding Path="State" Mode="OneWay" Converter="{StaticResource EmptyText}" ConverterParameter="{x:Static views:PatchDrawerTab.Log}" />
+        </TextBlock.Text>
+      </TextBlock>
+    </Grid>
+
+    <!-- The problems of the run; the empty text is on top of the list while there is nothing to list. -->
+    <Grid Grid.Row="2">
+      <Grid.Style>
+        <Style TargetType="Grid">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsChecked, ElementName=ProblemsTab}" Value="True">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Grid.Style>
+      <ListBox x:Name="ProblemList"
+               Background="Transparent"
+               BorderThickness="0"
+               AutomationProperties.Name="Problems list"
+               ItemContainerStyle="{StaticResource ProblemRowStyle}"
+               ItemTemplate="{StaticResource ProblemRow}"
+               ItemsSource="{Binding ProblemRows}"
+               PreviewKeyDown="OnListKeyDown"
+               ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+               VirtualizingPanel.IsVirtualizing="True">
+        <ListBox.CommandBindings>
+          <CommandBinding Command="ApplicationCommands.Copy" CanExecute="OnCopyCanExecute" Executed="OnCopyExecuted" />
+        </ListBox.CommandBindings>
+        <ListBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem AutomationProperties.Name="Copy the selected problem" Command="ApplicationCommands.Copy" Header="Copy" />
+          </ContextMenu>
+        </ListBox.ContextMenu>
+      </ListBox>
+      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource Brush.TextMuted}">
+        <TextBlock.Text>
+          <Binding Path="State" Mode="OneWay" Converter="{StaticResource EmptyText}" ConverterParameter="{x:Static views:PatchDrawerTab.Problems}" />
+        </TextBlock.Text>
+        <TextBlock.Style>
+          <Style TargetType="TextBlock">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding ProblemRows.Count}" Value="0">
+                <Setter Property="Visibility" Value="Visible" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </TextBlock.Style>
+      </TextBlock>
+    </Grid>
+
+    <!-- What ILVerify found: read-only text to read, select and copy. -->
+    <Grid Grid.Row="2">
+      <Grid.Style>
+        <Style TargetType="Grid">
+          <Setter Property="Visibility" Value="Collapsed" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding IsChecked, ElementName=VerifierTab}" Value="True">
+              <Setter Property="Visibility" Value="Visible" />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Grid.Style>
+      <TextBox x:Name="VerifierBox"
+               AcceptsReturn="True"
+               AutomationProperties.Name="ILVerify text"
+               BorderThickness="0"
+               FontFamily="{DynamicResource Font.Mono}"
+               FontSize="12"
+               HorizontalScrollBarVisibility="Disabled"
+               IsReadOnly="True"
+               IsUndoEnabled="False"
+               Text="{Binding VerifierText, Mode=OneWay}"
+               TextWrapping="Wrap"
+               VerticalContentAlignment="Top"
+               VerticalScrollBarVisibility="Auto">
+        <TextBox.ContextMenu>
+          <ContextMenu>
+            <MenuItem AutomationProperties.Name="Copy the selected ILVerify text" Command="ApplicationCommands.Copy" Header="Copy" />
+            <MenuItem AutomationProperties.Name="Select all of the ILVerify text" Command="ApplicationCommands.SelectAll" Header="Select all" />
+          </ContextMenu>
+        </TextBox.ContextMenu>
+      </TextBox>
+    </Grid>
+  </Grid>
+</UserControl>
