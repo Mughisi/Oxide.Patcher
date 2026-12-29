@@ -47,8 +47,12 @@ jobs:
           dotnet test --project tests/Oxide.Patcher.App.Tests -c Release --no-build
           dotnet test --project tests/Oxide.Patcher.Decompile.Tests -c Release --no-build
 
+      # dotnet format loads the projects as Debug unless told otherwise. Only Release was built, and without the code generated from XAML
+      # the analyzers report false errors on the views.
       - name: Format check
         run: dotnet format Oxide.Patcher.slnx --verify-no-changes
+        env:
+          Configuration: Release
 
   # A separate runner, so it runs beside the build job; it builds only the Core test project (with the Core library), not the whole solution.
   golden:
