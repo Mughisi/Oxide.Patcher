@@ -529,20 +529,27 @@ public class HookListGroupingTests
 
             var menu = list.ContextMenu!;
             menu.PlacementTarget = list;
-            menu.IsOpen = true;
-            await rig.SettleAsync();
-            var collapse = menu.Items.OfType<MenuItem>().Single(static item => Equals(item.Header, "Collapse all"));
-            var expand = menu.Items.OfType<MenuItem>().Single(static item => Equals(item.Header, "Expand all"));
-            ((IInvokeProvider)new MenuItemAutomationPeer(collapse).GetPattern(PatternInterface.Invoke)).Invoke();
-            await rig.SettleAsync();
+
+            // Choosing an item closes the menu, so each one is chosen from a menu that was just opened, as a user does.
+            async Task ChooseAsync(string header)
+            {
+                menu.IsOpen = true;
+                await rig.SettleAsync();
+                var item = menu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, header));
+                Assert.NotNull(item.Command);
+                ((IInvokeProvider)new MenuItemAutomationPeer(item).GetPattern(PatternInterface.Invoke)).Invoke();
+                await rig.SettleAsync();
+                menu.IsOpen = false;
+                await rig.SettleAsync();
+            }
+
+            await ChooseAsync("Collapse all");
 
             Assert.Equal([], RealisedRows(rig));
             Assert.False(Group(rig, _main).IsExpanded);
             Assert.False(Group(rig, _other).IsExpanded);
 
-            ((IInvokeProvider)new MenuItemAutomationPeer(expand).GetPattern(PatternInterface.Invoke)).Invoke();
-            await rig.SettleAsync();
-            menu.IsOpen = false;
+            await ChooseAsync("Expand all");
 
             // The rows are made once the groups have opened, which takes longer on a slow machine.
             await StaRunner.WaitUntilAsync(() => RealisedRows(rig).Count == 7);

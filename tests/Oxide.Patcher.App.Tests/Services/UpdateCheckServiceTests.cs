@@ -31,11 +31,10 @@ public sealed class UpdateCheckServiceTests : IDisposable
     public async Task The_game_folder_is_looked_for_off_the_callers_thread()
     {
         using var probe = new ManualResetEventSlim();
-        var caller = Environment.CurrentManagedThreadId;
-        int? asked = null;
+        Thread? asked = null;
         var service = new UpdateCheckService(folder =>
         {
-            asked = Environment.CurrentManagedThreadId;
+            asked = Thread.CurrentThread;
 
             // Bounded, so that a caller that is made to wait fails the test instead of hanging it.
             _ = probe.Wait(TimeSpan.FromSeconds(10), CancellationToken.None);
@@ -44,12 +43,16 @@ public sealed class UpdateCheckServiceTests : IDisposable
         });
         var request = new UpdateCheckRequest(new LayerMerger().Merge(EditorCorpus.Project()), _temp.Combine("game"), null);
 
-        var check = service.CheckAsync(request, null, Token);
+        // A thread of its own calls: a pool thread, freed by the awaits below, could be the one that then runs the lookup.
+        Task<UpdateCheckResult>? check = null;
+        var caller = new Thread(() => check = service.CheckAsync(request, null, Token));
+        caller.Start();
+        caller.Join();
 
-        Assert.False(check.IsCompleted);
+        Assert.False(check!.IsCompleted);
         probe.Set();
         await Assert.ThrowsAsync<DirectoryNotFoundException>(() => check);
-        Assert.NotEqual(caller, asked);
+        Assert.NotSame(caller, asked);
     }
 
     [Fact]
