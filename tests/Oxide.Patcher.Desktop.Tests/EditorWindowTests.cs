@@ -9,7 +9,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Oxide.Patcher.App.Editing;
 using Oxide.Patcher.App.Models.Hooks;
-using Oxide.Patcher.App.Models.Patching;
 using Oxide.Patcher.App.Models.Services;
 using Oxide.Patcher.App.Models.Shell;
 using Oxide.Patcher.App.ViewModels.Hooks;
@@ -258,7 +257,7 @@ public class EditorWindowTests
 
             Assert.Contains("S", Texts("OnOwn"));
             Assert.Contains("IL", Texts("OnModified"));
-            Assert.Contains("Ox", Texts("InitOxide"));
+            Assert.Contains("IO", Texts("InitOxide"));
 
             Assert.True(rig.ViewModel.ApplyEdit("Edit", project => HookEdits.UpdateSimple(project, list.Items.Single(row => row.Name == "OnOwn").Id, hook => hook with { InjectionIndex = 2 })));
             await rig.SettleAsync();
@@ -519,7 +518,7 @@ public class EditorWindowTests
 
             search.Text = "kill";
             await rig.SettleAsync();
-            Assert.Single(HookList(rig).Items);
+            Assert.Single(HookList(rig).Items.Cast<HookListItemViewModel>(), static row => !row.IsFilteredOut);
 
             Assert.True(KeyInput.Press(search, Key.Escape));
             await rig.SettleAsync();
@@ -540,15 +539,16 @@ public class EditorWindowTests
             using var rig = await EditorRig.ShowAsync();
             var menu = rig.Find<MenuItem>("Main menu");
             Assert.Equal(
-                ["Verify", "Patch", "Show patch log", "-", "Save", "Save as", "Generate docs", "Export legacy .opj", "-", "Undo", "Redo", "-", "Project settings", "Close project"],
+                ["Verify", "Patch", "Show patch log", "Check for game update", "-", "Save", "Save as", "Generate docs", "Export legacy .opj", "-", "Undo", "Redo", "-", "Project settings", "Close project"],
                 menu.Items.Cast<object>().Select(static entry => entry is MenuItem item ? AutomationProperties.GetName(item) : "-"));
 
             var items = menu.Items.OfType<MenuItem>().ToDictionary(static item => AutomationProperties.GetName(item));
             Assert.Equal(
-                ["_Verify (writes nothing)", "_Patch", "Show patch log", "Save", "Save as…", "_Generate docs…", "Export legacy .opj…", "Undo", "Redo", "Project settings", "Close project"],
+                ["_Verify (writes nothing)", "_Patch", "Show patch log", "Check for game update", "Save", "Save as…", "_Generate docs…", "Export legacy .opj…", "Undo", "Redo", "Project settings", "Close project"],
                 menu.Items.OfType<MenuItem>().Select(static item => (string)item.Header));
             Assert.Same(rig.ViewModel.PatchRun.VerifyCommand, items["Verify"].Command);
             Assert.Same(rig.ViewModel.PatchRun.RunCommand, items["Patch"].Command);
+            Assert.Same(rig.ViewModel.CheckForGameUpdateCommand, items["Check for game update"].Command);
             Assert.Same(rig.ViewModel.SaveCommand, items["Save"].Command);
             Assert.Same(rig.ViewModel.SaveAsCommand, items["Save as"].Command);
             Assert.Same(rig.ViewModel.GenerateDocsCommand, items["Generate docs"].Command);
@@ -651,32 +651,31 @@ public class EditorWindowTests
             await FlagAsync(rig);
             Assert.True(chip.IsVisible);
             Assert.Contains("1 hook needs review", WindowHelpers.VisibleTexts(chip));
-            Assert.Equal("Runs everything, checks the result and writes nothing (F7)", chip.ToolTip);
+            Assert.Equal("1 hook needs review. Open the update review", chip.ToolTip);
             Assert.Equal(chip.ToolTip, AutomationProperties.GetHelpText(chip));
 
-            // Nothing ran yet: a click checks the project.
+            // It is about review only: a click opens the review and runs nothing, before a run and after one.
             WindowHelpers.Click(chip);
-            await StaRunner.WaitUntilAsync(() => rig.ViewModel.PatchRun.State == PatchRunState.Completed);
-            await rig.SettleAsync();
-            Assert.Equal(PatchWriteMode.DryRun, Assert.Single(rig.Runner.Requests).WriteMode);
-            Assert.Equal("1 hook needs review", AutomationProperties.GetName(chip));
-            Assert.Equal("1 hook needs review. Show the problems of the last run", chip.ToolTip);
+            await StaRunner.WaitUntilAsync(() => rig.ViewModel.SelectedTab?.Id == TabId.UpdateReview);
+            Assert.Empty(rig.Runner.Requests);
+            Assert.False(drawer.IsOpen);
 
-            // After a run it opens what the run reported and runs nothing.
+            await rig.ViewModel.PatchRun.VerifyCommand.ExecuteAsync(null);
+            await rig.SettleAsync();
             drawer.Close();
             await rig.SettleAsync();
+            Assert.Equal("1 hook needs review", AutomationProperties.GetName(chip));
             WindowHelpers.Click(chip);
-            await StaRunner.WaitUntilAsync(() => drawer.IsOpen);
-            Assert.Equal(PatchDrawerTab.Problems, drawer.SelectedTab);
-            Assert.Single(rig.Runner.Requests);
+            await rig.SettleAsync();
+            Assert.False(drawer.IsOpen);
 
-            // Without Oxide.Core there is nothing a click could do before a run: the chip says why.
+            // Without Oxide.Core the review can still be opened.
             using var without = await EditorRig.ShowAsync(withOxideCore: false);
             await FlagAsync(without);
-            var off = (Button)without.Window.FindName("StatusChip");
-            Assert.False(off.IsEnabled);
-            Assert.Equal(without.ViewModel.PatchRun.DisabledReason, off.ToolTip);
-            Assert.True(ToolTipService.GetShowOnDisabled(off));
+            var other = (Button)without.Window.FindName("StatusChip");
+            Assert.True(other.IsEnabled);
+            WindowHelpers.Click(other);
+            await StaRunner.WaitUntilAsync(() => without.ViewModel.SelectedTab?.Id == TabId.UpdateReview);
         });
     }
 
@@ -727,7 +726,7 @@ public class EditorWindowTests
     }
 
     [Fact]
-    public void The_top_bar_has_the_project_the_breadcrumb_the_status_and_the_actions_and_keeps_them_in_a_small_window()
+    public void The_top_bar_has_the_project_the_breadcrumb_and_the_actions_and_the_status_bar_has_the_status_also_in_a_small_window()
     {
         StaRunner.RunAsync(async () =>
         {
@@ -759,16 +758,19 @@ public class EditorWindowTests
             await rig.SettleAsync();
 
             Assert.True(status.IsVisible);
-            Assert.True(Left(breadcrumb) < Left(status) && Left(status) < Left(rig.Find<Button>("Verify")));
             Assert.Equal("2 failed · 1 hook needs review (before your last edit)", AutomationProperties.GetName(status));
             var patch = rig.Find<Button>("Patch");
             var verify = rig.Find<Button>("Verify");
             Assert.Equal(body.ActualWidth - 10, Left(patch) + patch.ActualWidth, 0.5);
-            Assert.True(Left(status) + status.ActualWidth <= Left(verify));
             Assert.True(Left(verify) + verify.ActualWidth <= Left(patch));
             var project = rig.Find<Button>("Close project");
-            Assert.True(Left(project) + project.ActualWidth <= Left(status));
-            Assert.True(status.ActualWidth > 100, $"The status chip is {status.ActualWidth} wide.");
+            Assert.True(Left(project) + project.ActualWidth <= Left(verify));
+
+            // The status is in the status bar, before the counts.
+            var counts = (TextBlock)rig.Window.FindName("StatusCounts");
+            Assert.True(status.TranslatePoint(default, body).Y > patch.TranslatePoint(default, body).Y + patch.ActualHeight);
+            Assert.True(Left(status) + status.ActualWidth <= Left(counts) + 0.5);
+            Assert.True(status.ActualWidth > 100, $"The status is {status.ActualWidth} wide.");
         });
     }
 
@@ -965,7 +967,7 @@ public class EditorWindowTests
             // Searching to a few rows, then back, keeps it that way.
             rig.ViewModel.HookList.SearchText = "Hook0007";
             await rig.SettleAsync();
-            Assert.Single(list.Items);
+            Assert.Single(list.Items.Cast<HookListItemViewModel>(), static row => !row.IsFilteredOut);
             rig.ViewModel.HookList.SearchText = string.Empty;
             await rig.SettleAsync();
             Assert.Equal(2000, list.Items.Count);

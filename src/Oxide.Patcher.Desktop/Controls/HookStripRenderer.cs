@@ -10,8 +10,8 @@ namespace Oxide.Patcher.Desktop.Controls;
 
 /// <summary>
 /// What a <see cref="CodeView"/> draws of the hooks in its lines: the tint of each hook's lines, and over the line of a header the strip that names the hook, with a button
-/// that opens it. A header is a line of the view like any other, so no line gets taller or shorter. A struck line also gets words for a screen reader, which the
-/// line through it says nothing to.
+/// that opens it. A header is a line of the view like any other, so no line gets taller or shorter. The added and removed lines of two compared texts are tinted too.
+/// A struck, added or removed line also gets words for a screen reader, which the line through it and the tint say nothing to.
 /// </summary>
 internal sealed class HookStripRenderer : Panel, IBackgroundRenderer
 {
@@ -22,7 +22,7 @@ internal sealed class HookStripRenderer : Panel, IBackgroundRenderer
     private readonly Func<int, CodeLine?> _line;
     private readonly Func<ICommand?> _open;
 
-    // What lies over the headers and the struck lines on the screen, by line of the view.
+    // What lies over the headers and the marked lines on the screen, by line of the view.
     private readonly Dictionary<int, (CodeLine Line, FrameworkElement Strip)> _strips = [];
 
     /// <summary>
@@ -98,6 +98,8 @@ internal sealed class HookStripRenderer : Panel, IBackgroundRenderer
     private static string? TintOf(CodeLine line) => line.Kind switch
     {
         _ when line.IsStruck => "Brush.DangerSoft",
+        CodeLineKind.Removed => "Brush.DangerSoft",
+        CodeLineKind.Added => "Brush.SuccessSoft",
         CodeLineKind.EarlierHook => line.IsFlagged ? "Brush.WarningSoft" : "Brush.EarlierHook",
         CodeLineKind.OwnHook => "Brush.SuccessSoft",
         CodeLineKind.HookHeader => line.IsOwn ? "Brush.HookStrip.Own" : line.IsFlagged ? "Brush.HookStrip.Flagged" : "Brush.HookStrip.Earlier",
@@ -113,7 +115,7 @@ internal sealed class HookStripRenderer : Panel, IBackgroundRenderer
             foreach (var visual in _view.VisualLines)
             {
                 var number = visual.FirstDocumentLine.LineNumber;
-                if (_line(number) is not { } line || (line.Kind != CodeLineKind.HookHeader && !line.IsStruck))
+                if (_line(number) is not { } line || (line.Kind != CodeLineKind.HookHeader && WordsFor(line) is null))
                 {
                     continue;
                 }
@@ -126,7 +128,7 @@ internal sealed class HookStripRenderer : Panel, IBackgroundRenderer
                         Children.Remove(existing.Strip);
                     }
 
-                    FrameworkElement strip = line.IsStruck ? CreateStruckWords(line) : CreateStrip(line);
+                    FrameworkElement strip = WordsFor(line) is { } words ? CreateWords(words) : CreateStrip(line);
                     _strips[number] = (line, strip);
                     Children.Add(strip);
                 }
@@ -143,9 +145,17 @@ internal sealed class HookStripRenderer : Panel, IBackgroundRenderer
         InvalidateArrange();
     }
 
+    // What the look of a line says and its text does not; null when the text says it all.
+    private static string? WordsFor(CodeLine line) => line switch
+    {
+        { IsStruck: true } => "Struck through, the hook changes this line: " + line.Text.Trim(),
+        { Kind: CodeLineKind.Removed } => "Removed from the new build: " + line.Text.Trim(),
+        { Kind: CodeLineKind.Added } => "Added in the new build: " + line.Text.Trim(),
+        _ => null,
+    };
+
     // Not to be seen or clicked: the text under it shows the same.
-    private static TextBlock CreateStruckWords(CodeLine line) =>
-        new() { Text = "Struck through, the hook changes this line: " + line.Text.Trim(), Opacity = 0, IsHitTestVisible = false };
+    private static TextBlock CreateWords(string words) => new() { Text = words, Opacity = 0, IsHitTestVisible = false };
 
     private DockPanel CreateStrip(CodeLine line)
     {

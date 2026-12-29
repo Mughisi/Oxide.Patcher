@@ -331,9 +331,9 @@ public class CodeBrowserViewTests
 
             var listings = rig.Browser.Listings;
             WindowHelpers.Click(rig.Editor.Find<Button>("Refresh the code"));
-            await rig.ViewModel.RootsTask;
-            await rig.Editor.SettleAsync();
-            Assert.True(rig.Browser.Listings > listings);
+
+            // The click is posted and the tree is read in the background, so the test waits for the reading itself.
+            await StaRunner.WaitUntilAsync(() => rig.Browser.Listings > listings);
         });
     }
 

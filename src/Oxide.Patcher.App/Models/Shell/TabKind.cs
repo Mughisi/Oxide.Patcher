@@ -24,4 +24,9 @@ public enum TabKind
     /// The settings of the project.
     /// </summary>
     Settings,
+
+    /// <summary>
+    /// The review of the project after a game update.
+    /// </summary>
+    UpdateReview,
 }

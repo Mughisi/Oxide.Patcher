@@ -35,6 +35,7 @@ internal sealed class ViewHost<T> : IDisposable
             Top = 20,
         };
         WindowHelpers.ApplyTheme(window);
+        WindowHelpers.AllowAnySize(window);
         window.Show();
         await LauncherRig.SettleAsync(window);
 

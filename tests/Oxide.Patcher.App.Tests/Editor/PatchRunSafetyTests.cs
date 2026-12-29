@@ -104,7 +104,7 @@ public sealed class PatchRunSafetyTests : IDisposable
         Assert.Equal(
             "Assembly-CSharp.dll has no Oxide calls and differs from Assembly-CSharp_Original.dll, the copy this patch starts from. It may be a newer game build.\n\n"
             + "Patching replaces it with a patched copy of the old build. The current file is not kept anywhere.\n\n"
-            + $"If the game was updated: choose Cancel, let the game's own file verification restore the game files (Steam: \"Verify integrity of game files\"; a server: validate it with SteamCMD), then delete Assembly-CSharp_Original.dll in {folder}, and patch again.\n\n"
+            + "If the game was updated: choose Cancel and check for a game update first. Preparing the new build there keeps the old files and shows which hooks still match.\n\n"
             + "If the game was not updated and only the project changed since your last patch, the file is probably that patch's output and can be replaced.",
             message);
         Assert.Equal(2, _runner.Requests.Count);
@@ -137,7 +137,7 @@ public sealed class PatchRunSafetyTests : IDisposable
         var message = _dialogs.Confirmations[2].Message;
         Assert.Contains("Assembly-CSharp.dll, Rust.Global.dll have no Oxide calls and differ from Assembly-CSharp_Original.dll, Rust.Global_Original.dll", message, StringComparison.Ordinal);
         Assert.Contains("The current files are not kept anywhere.", message, StringComparison.Ordinal);
-        Assert.Contains("restore the game files (Steam: \"Verify integrity of game files\"; a server: validate it with SteamCMD), then delete Assembly-CSharp_Original.dll, Rust.Global_Original.dll in", message, StringComparison.Ordinal);
+        Assert.Contains("choose Cancel and check for a game update first.", message, StringComparison.Ordinal);
         Assert.Equal([0, 1, 2], _runner.Requests.Select(static request => request.AllowedStaleOriginals.Length));
         Assert.Equal(PatchRunState.Completed, vm.State);
     }

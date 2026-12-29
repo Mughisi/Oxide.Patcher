@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Reflection;
 using Oxide.Patcher.Corpus;
 using Oxide.Patcher.Layers;
@@ -63,12 +64,60 @@ internal static class CorpusGame
     }
 
     /// <summary>
+    /// Replaces <c>Game.dll</c> with a build in which <c>Heal</c> is called <c>Mend</c> and is otherwise the same (a game update that renames a hooked method).
+    /// </summary>
+    public static void WriteRenamedBuild(string folder) =>
+        Replace(
+            Path.Combine(folder, AssemblyFile),
+            CorpusCompiler.Compile(_source.Replace("public int Heal(", "public int Mend(", StringComparison.Ordinal), "Game", FakeOxideCore.Build()));
+
+    /// <summary>
+    /// Replaces <c>Game.dll</c> with a build whose <c>Heal</c> only returns, so that it is too short for the indexes it had.
+    /// </summary>
+    public static void WriteShortenedBuild(string folder) =>
+        Replace(
+            Path.Combine(folder, AssemblyFile),
+            CorpusCompiler.Compile(_source.Replace("Health += amount; return Health;", "return 0;", StringComparison.Ordinal), "Game", FakeOxideCore.Build()));
+
+    /// <summary>
     /// Replaces <c>Game.dll</c> with a build that calls into Oxide already, as a patched file does.
     /// </summary>
     public static void WritePatchedBuild(string folder) =>
         Replace(
             Path.Combine(folder, AssemblyFile),
             CorpusCompiler.Compile(_source.Replace("Health++;", "Oxide.Core.Interface.CallHook(\"OnUpdate\"); Health++;", StringComparison.Ordinal), "Game", FakeOxideCore.Build()));
+
+    /// <summary>
+    /// Replaces <c>Game.dll</c> with a build that references Oxide.Core without calling into it.
+    /// </summary>
+    public static void WriteReferencingBuild(string folder) =>
+        Replace(
+            Path.Combine(folder, AssemblyFile),
+            CorpusCompiler.Compile(_source.Replace("public int Health;", "public int Health; public System.Type Hooks() => typeof(Oxide.Core.Interface);", StringComparison.Ordinal), "Game", FakeOxideCore.Build()));
+
+    /// <summary>
+    /// Writes <paramref name="stamp"/> into the PE header of <paramref name="file"/> as its <c>TimeDateStamp</c>, which tells one build from another.
+    /// </summary>
+    public static void SetBuildStamp(string folder, uint stamp, string file = AssemblyFile)
+    {
+        var path = Path.Combine(folder, file);
+        var image = File.ReadAllBytes(path);
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(StampOffset(image)), stamp);
+        File.WriteAllBytes(path, image);
+    }
+
+    /// <summary>
+    /// The <c>TimeDateStamp</c> in the PE header of <paramref name="file"/>.
+    /// </summary>
+    public static uint BuildStamp(string folder, string file = AssemblyFile)
+    {
+        var image = File.ReadAllBytes(Path.Combine(folder, file));
+
+        return BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(StampOffset(image)));
+    }
+
+    // Eight bytes into the PE header, whose offset is at 0x3C.
+    private static int StampOffset(byte[] image) => BinaryPrimitives.ReadInt32LittleEndian(image.AsSpan(0x3C)) + 8;
 
     private static void Replace(string path, byte[] content)
     {

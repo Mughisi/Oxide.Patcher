@@ -38,7 +38,7 @@ public class PatchRunDrawerTests
 
     private static Button ChipOf(EditorRig rig) => (Button)rig.Window.FindName("StatusChip");
 
-    // Before the first run the chip starts Verify, so a test that wants the drawer then asks for it as the menu does.
+    // Before the first run the status is hidden or leads to the review, so a test that wants the drawer then asks for it as the menu does.
     private static void ShowDrawer(EditorRig rig) => PatchDrawerCommands.Show.Execute(PatchDrawerTab.Problems, (IInputElement)rig.Window.FindName("EditorBody"));
 
     private static RowDefinition DrawerRowOf(EditorRig rig) => (RowDefinition)rig.Window.FindName("DrawerRow");
@@ -166,13 +166,12 @@ public class PatchRunDrawerTests
             using var rig = await EditorRig.ShowAsync();
             var chip = ChipOf(rig);
 
-            // The words, and the colour that goes with them: muted text in a plain frame for a neutral status.
+            // The words, and the colour that goes with them: muted for a neutral status.
             void AssertChip(string text, string tone)
             {
                 Assert.Equal(text, AutomationProperties.GetName(chip));
                 Assert.Contains(text, WindowHelpers.VisibleTexts(chip));
                 Assert.Same(rig.Window.FindResource(tone), chip.Foreground);
-                Assert.Same(rig.Window.FindResource(tone == "Brush.TextMuted" ? "Brush.Border" : tone), chip.BorderBrush);
             }
 
             // Nothing ran and nothing is flagged: there is no chip.
@@ -915,7 +914,8 @@ public class PatchRunDrawerTests
             // The Failed-only filter shows exactly those two.
             rig.Find<CheckBox>("Show only failed hooks").IsChecked = true;
             await rig.SettleAsync();
-            Assert.Equal(["OnPlayerHurt", "OnPlayerInit"], rig.Find<ListBox>("Hook list").Items.Cast<HookListItemViewModel>().Select(static row => row.Name));
+            var matching = rig.Find<ListBox>("Hook list").Items.Cast<HookListItemViewModel>().Where(static row => !row.IsFilteredOut);
+            Assert.Equal(["OnPlayerHurt", "OnPlayerInit"], matching.Select(static row => row.Name));
 
             // A new run clears them as it starts.
             var gate = new TaskCompletionSource<PatchRunResult>();

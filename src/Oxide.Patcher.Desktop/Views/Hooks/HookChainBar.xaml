@@ -80,7 +80,7 @@
           <Setter Property="Text" Value="IL" />
         </DataTrigger>
         <DataTrigger Binding="{Binding Kind}" Value="InitializeOxide">
-          <Setter Property="Text" Value="Ox" />
+          <Setter Property="Text" Value="IO" />
         </DataTrigger>
       </Style.Triggers>
     </Style>

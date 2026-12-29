@@ -151,6 +151,21 @@ public sealed class GameUpdateReviewTests
     }
 
     [Fact]
+    public async Task A_flagged_hook_without_a_fingerprint_is_not_said_to_be_in_a_changed_method()
+    {
+        var store = Store((Assembly, Game(_run)));
+        var hook = RunHook(store, "OnAnchor", "Anchor") with { Flagged = true };
+
+        var report = await Review(Project(Manifest(Assembly, [hook])), store);
+
+        var review = Assert.Single(report.Hooks);
+        Assert.Equal(ReviewStatus.NoFingerprint, review.Status);
+        Assert.Equal(
+            "The hook is flagged and has no context fingerprint to look for, although the method body has the stored hash; a person keeps the index or picks another.",
+            review.Reason);
+    }
+
+    [Fact]
     public async Task A_stored_fingerprint_this_version_cannot_read_is_reported_and_treated_as_missing()
     {
         var old = Store((Assembly, Game(_run)));
@@ -334,6 +349,165 @@ public sealed class GameUpdateReviewTests
         var review = (await Review(Project(Manifest(Assembly, hooks)), store)).Hooks[0];
 
         Assert.DoesNotContain(review.Status, new[] { ReviewStatus.Confirmed, ReviewStatus.Moved });
+    }
+
+    [Theory]
+    [InlineData(IndexBase.Modified)]
+    [InlineData(IndexBase.Original)]
+    public async Task An_unflagged_hook_whose_index_is_outside_its_unchanged_method_is_not_Unchanged(IndexBase indexBase)
+    {
+        var store = Store((Assembly, Game(_run)));
+        var hook = RunHook(store, "Outside", "Anchor") with { InjectionIndex = 99, IndexBase = indexBase };
+
+        var report = await Review(Project(Manifest(Assembly, [hook])), store);
+
+        var review = Assert.Single(report.Hooks);
+        Assert.Equal(ReviewStatus.CannotApply, review.Status);
+        Assert.Contains("99", review.Reason, StringComparison.Ordinal);
+        Assert.Empty(review.Proposals);
+        Assert.Null(review.Fingerprint);
+        Assert.Equal(MethodHasher.Hash(Vanilla(store)), review.CurrentHash);
+        Assert.Equal(99, Assert.Single(review.Misfits).Index);
+    }
+
+    [Fact]
+    public async Task A_stored_index_outside_the_new_body_is_listed_as_one_the_hook_does_not_fit()
+    {
+        var old = Store((Assembly, Game(_run)));
+        var hooks = Stamped(old, RunHook(old, "OnF", "F"));
+
+        var report = await Review(Project(Manifest(Assembly, hooks)), Store((Assembly, Game("Anchor();"))));
+
+        var review = Assert.Single(report.Hooks);
+        Assert.Contains(review.Misfits, misfit => misfit.Index == review.StoredIndex && misfit.Problem.Length > 0);
+        Assert.DoesNotContain(review.Misfits, misfit => misfit.Index == 0);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_hook_behind_one_the_review_cannot_replay_is_not_judged_by_its_index(bool withoutOxideCore)
+    {
+        var store = new EngineStore();
+        if (withoutOxideCore)
+        {
+            store.Seed(Assembly, CorpusCompiler.Compile(Game(_run), "Game"));
+        }
+        else
+        {
+            store = Store((Assembly, Game(_run)));
+        }
+
+        // The first hook is replayed neither without Oxide.Core nor, as it reads a field the project adds, with it; the second counts what the first adds.
+        InstructionData[] readsAddedField = [new("ldsfld", OpType.Field, "Game|Game|Added", false), new("pop", OpType.None, null, false)];
+        HookDefinition first = withoutOxideCore
+            ? RunHook(store, "First", "Anchor")
+            : Modify(Assembly, "Game", Signature("Run"), "First", 0, readsAddedField) with { MsilHash = MethodHasher.Hash(Vanilla(store)) };
+        var second = RunHook(store, "Second", "E", order: 1) with { InjectionIndex = Vanilla(store).Body.Instructions.Count + 1 };
+
+        var report = await Review(Project(Manifest(Assembly, [first, second])), store);
+
+        Assert.All(report.Hooks, review => Assert.Equal(ReviewStatus.Unchanged, review.Status));
+    }
+
+    [Theory]
+    [InlineData("this.Added")]
+    [InlineData("p0.Added")]
+    public async Task A_hook_that_passes_a_field_the_project_adds_is_Unchanged_in_its_unchanged_method(string argument)
+    {
+        var store = Store((Assembly, Game(_run, "public void Take(Game other) { A(); B(); }")));
+        var take = Signature("Take", parameters: "Game");
+        var hook = Simple(Assembly, "Game", take, "OnTake", 0) with
+        {
+            MsilHash = MethodHasher.Hash(Vanilla(store, name: "Take")),
+            ArgumentBehavior = ArgumentBehavior.UseArgumentString,
+            ArgumentString = argument,
+        };
+        var project = Project(Manifest(Assembly, [hook], fields: [Field(Assembly, "Game", "Added", "System.Runtime|System.Int32")]));
+
+        var review = Assert.Single((await Review(project, store)).Hooks);
+        var patched = await Run(Engine(), project, store);
+
+        Assert.Equal(ReviewStatus.Unchanged, review.Status);
+        Assert.Equal([HookOutcome.Applied], Outcomes(patched));
+    }
+
+    [Fact]
+    public async Task A_hook_behind_a_flagged_one_that_removes_instructions_is_judged_by_no_body_patching_does_not_make()
+    {
+        var store = Store((Assembly, Game(_run)));
+        var hash = MethodHasher.Hash(Vanilla(store));
+        var removes = Modify(Assembly, "Game", Signature("Run"), "Removes", 0, []) with { MsilHash = hash, RemoveCount = 3 };
+        var atEnd = RunHook(store, "AtEnd", "F", order: 1) with { InjectionIndex = Vanilla(store).Body.Instructions.Count - 1 };
+        var hooks = Stamped(store, removes, atEnd);
+        hooks[0] = hooks[0] with { Flagged = true };
+        var project = Project(Manifest(Assembly, hooks));
+
+        var report = await Review(project, store);
+        var patched = await Run(Engine(), project, store);
+
+        Assert.Equal(ReviewStatus.Confirmed, report.Hooks[0].Status);
+        Assert.Equal(ReviewStatus.Unchanged, report.Hooks[1].Status);
+        Assert.Empty(report.Hooks[1].Misfits);
+        Assert.Equal([HookOutcome.Skipped, HookOutcome.Applied], Outcomes(patched));
+    }
+
+    [Fact]
+    public async Task A_hook_behind_a_flagged_one_without_a_position_is_not_judged_by_its_index()
+    {
+        var store = Store((Assembly, Game(_run)));
+        var flagged = RunHook(store, "Flagged", "Anchor") with { Flagged = true };
+        var second = RunHook(store, "Second", "E", order: 1) with { InjectionIndex = Vanilla(store).Body.Instructions.Count + 1 };
+
+        var report = await Review(Project(Manifest(Assembly, [flagged, second])), store);
+
+        Assert.Equal(ReviewStatus.NoFingerprint, report.Hooks[0].Status);
+        Assert.Equal(ReviewStatus.Unchanged, report.Hooks[1].Status);
+    }
+
+    [Fact]
+    public async Task A_hook_behind_one_without_a_position_has_no_index_listed_as_one_it_does_not_fit()
+    {
+        var old = Store((Assembly, Game(_run)));
+        var first = RunHook(old, "First", "Anchor");
+        var second = RunHook(old, "Second", "E", order: 1) with { InjectionIndex = 50 };
+
+        var report = await Review(Project(Manifest(Assembly, [first, second])), Store((Assembly, Game(_moved))));
+
+        Assert.Equal(ReviewStatus.NoFingerprint, report.Hooks[0].Status);
+        Assert.Empty(report.Hooks[1].Misfits);
+    }
+
+    [Theory]
+    [InlineData(IndexBase.Original, 99)]
+    [InlineData(IndexBase.Original, -1)]
+    [InlineData(IndexBase.Modified, -1)]
+    public async Task An_index_no_earlier_hook_can_bring_into_the_body_is_judged_behind_a_flagged_one(IndexBase indexBase, int index)
+    {
+        var store = Store((Assembly, Game(_run)));
+        var flagged = RunHook(store, "Flagged", "Anchor") with { Flagged = true };
+        var second = RunHook(store, "Second", "E", order: 1) with { InjectionIndex = index, IndexBase = indexBase };
+
+        var report = await Review(Project(Manifest(Assembly, [flagged, second])), store);
+
+        Assert.Equal(ReviewStatus.CannotApply, report.Hooks[1].Status);
+    }
+
+    [Theory]
+    [InlineData(1, ReviewStatus.Unchanged)]
+    [InlineData(2, ReviewStatus.CannotApply)]
+    public async Task A_removal_that_reaches_the_end_of_its_unchanged_method_is_not_Unchanged(int removeCount, ReviewStatus expected)
+    {
+        var store = Store((Assembly, Game(_run)));
+        var index = Vanilla(store).Body.Instructions.Count - 2;
+        var hook = Modify(Assembly, "Game", Signature("Run"), "Removes", index, []) with { MsilHash = MethodHasher.Hash(Vanilla(store)), RemoveCount = removeCount };
+        var project = Project(Manifest(Assembly, [hook]));
+
+        var review = Assert.Single((await Review(project, store)).Hooks);
+        var patched = await Run(Engine(), project, store);
+
+        Assert.Equal(expected, review.Status);
+        Assert.Equal([expected == ReviewStatus.Unchanged ? HookOutcome.Applied : HookOutcome.Failed], Outcomes(patched));
     }
 
     [Fact]

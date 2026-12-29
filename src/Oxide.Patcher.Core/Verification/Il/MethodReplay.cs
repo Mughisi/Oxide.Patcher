@@ -24,6 +24,10 @@ internal sealed class MethodReplay
     private readonly ILWeaver _weaver;
     private AnchorBody? _original;
 
+    // True once the body may not be the one patching gives: a flagged hook was replayed or left out, which patching skips, or a hook did not apply here, which
+    // patching may apply (the replay does not add the fields of the project, for one).
+    private bool _unlikePatched;
+
     private MethodReplay(ReplayServices services, HookApplyContext context, ILWeaver weaver, string hash)
     {
         _services = services;
@@ -85,6 +89,7 @@ internal sealed class MethodReplay
     /// <returns>Null when applied or when no applier handles the hook's kind (the engine skips it too); otherwise why it did not apply.</returns>
     public string? Apply(HookDefinition hook)
     {
+        _unlikePatched |= hook.Flagged;
         if (!_services.Appliers.TryGet(hook, out var applier))
         {
             return null;
@@ -107,8 +112,46 @@ internal sealed class MethodReplay
         if (reason is not null)
         {
             _weaver.Restore(snapshot);
+            _unlikePatched = true;
         }
 
         return reason;
+    }
+
+    /// <summary>
+    /// Notes a hook that is not replayed because there is no position to apply it at.
+    /// </summary>
+    public void LeaveOut() => _unlikePatched = true;
+
+    /// <summary>
+    /// Why the hook's index, or what a Modify hook removes from there, lies outside the body the hook counts. Null when it lies inside, and when that body is not
+    /// known: the body as earlier hooks left it, behind one that is flagged or was not replayed. Nothing else that can keep a hook from applying is looked at,
+    /// and the weaver is not changed.
+    /// </summary>
+    public string? Misfit(HookDefinition hook)
+    {
+        if (!HookAnchors.TryGet(hook, out var index, out var indexBase, out _))
+        {
+            return null;
+        }
+
+        var resolution = InjectionIndexResolver.Resolve(_weaver, Method, indexBase, index);
+        if (_unlikePatched)
+        {
+            // Outside whatever the earlier hooks do: the original body is the same, and no hook gives a body a negative index.
+            var outsideAnyway = index < 0 || (indexBase == IndexBase.Original && index >= _weaver.OriginalInstructions.Count);
+
+            return outsideAnyway ? resolution.Message : null;
+        }
+
+        if (resolution.Message is not null)
+        {
+            return resolution.Message;
+        }
+
+        // The weaver cannot remove the last instruction of a body.
+        return hook is ModifyHook { RemoveCount: > 0 } modify && resolution.Index + modify.RemoveCount >= _weaver.Instructions.Count
+            ? $"The {modify.RemoveCount} instruction(s) removed at index {index} reach the last one of {Method.DeclaringType.FullName}::{Method.Name}, which cannot be removed."
+            : null;
     }
 }

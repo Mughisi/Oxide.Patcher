@@ -234,13 +234,20 @@ public sealed partial class HookListItemViewModel : ObservableObject
     public partial bool ShowsChainCount { get; private set; }
 
     /// <summary>
+    /// Whether the filter of the list does not match the hook, which is shown because another hook of its chain matches.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ToolTip))]
+    public partial bool IsFilteredOut { get; internal set; }
+
+    /// <summary>
     /// The name the row sorts by inside its category: its unique name, or that of the row it hangs under, which keeps the rows of one method together.
     /// </summary>
     [ObservableProperty]
     public partial string SortName { get; private set; }
 
     /// <summary>
-    /// The unique name, the layer file and the method, and the place among the hooks of the method when there are several.
+    /// The unique name, the layer file and the method, the place among the hooks of the method when there are several, and a note when the filter does not match the hook.
     /// </summary>
     public string ToolTip
     {
@@ -248,9 +255,12 @@ public sealed partial class HookListItemViewModel : ObservableObject
         {
             var text = $"{Name} · {LayerFileName} · {TypeName}::{MethodText}";
 
-            return ChainCount > 1
-                ? string.Create(CultureInfo.InvariantCulture, $"{text} · {ChainPosition + 1} of {ChainCount} on this method")
-                : text;
+            if (ChainCount > 1)
+            {
+                text = string.Create(CultureInfo.InvariantCulture, $"{text} · {ChainPosition + 1} of {ChainCount} on this method");
+            }
+
+            return IsFilteredOut ? $"{text} · outside the filter" : text;
         }
     }
 

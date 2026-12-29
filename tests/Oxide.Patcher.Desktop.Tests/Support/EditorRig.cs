@@ -447,7 +447,9 @@ internal sealed class EditorRig : IDisposable
         IFilePickerService? picker = null,
         IGameCodeService? code = null,
         IMethodPreviewService? previews = null,
-        Action<string>? beforeOpen = null)
+        Action<string>? beforeOpen = null,
+        IUpdateCheckService? checks = null,
+        IReviewCodeService? reviewCode = null)
     {
         var temp = new TempDirectory();
         var game = temp.Combine("game");
@@ -467,9 +469,10 @@ internal sealed class EditorRig : IDisposable
         var runner = new FakePatchRunner();
         var dialogs = new FakeDialogService();
         var windows = new RecordingWindowService();
-        var viewModel = new EditorViewModel(session, dialogs, picker ?? new CancelledFilePicker(), windows, assemblies ?? new NoGameAssemblies(), runner, clock, clipboard, docsRunner, code: code ?? new FakeGameCode(), previews: previews);
+        var viewModel = new EditorViewModel(session, dialogs, picker ?? new CancelledFilePicker(), windows, assemblies ?? new NoGameAssemblies(), runner, clock, clipboard, docsRunner, code: code ?? new FakeGameCode(), previews: previews, checks: checks ?? new FakeUpdateCheck(), reviewCode: reviewCode);
         var window = new EditorWindow(viewModel);
         WindowHelpers.ApplyTheme(window);
+        WindowHelpers.AllowAnySize(window);
         if (show)
         {
             window.Show();

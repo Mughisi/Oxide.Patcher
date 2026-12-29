@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Oxide.Patcher.App.Editing;
 using Oxide.Patcher.App.Models.Code;
@@ -62,6 +63,10 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
     /// hook tabs then show the original IL only, and no method tab opens).
     /// </param>
     /// <param name="previews">Shows a method with the earlier hooks applied beside a hook editor and in the tab of a method; null shows the game's own only.</param>
+    /// <param name="checks">Checks the project against the game files for <see cref="Review"/>; null checks nothing, and a check the user asks for fails.</param>
+    /// <param name="refresher">Prepares the new game files for <see cref="Review"/>; null uses an <see cref="OriginalsRefresher"/>.</param>
+    /// <param name="reviewCode">The old and new code of the hooks of <see cref="Review"/>; null shows none.</param>
+    /// <param name="logger">Where a failed check of <see cref="Review"/> is logged; null logs nothing.</param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     public EditorViewModel(
         ProjectSession session,
@@ -75,8 +80,39 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         IDocsRunner? docsRunner = null,
         IRecentProjectsStore? recent = null,
         IGameCodeService? code = null,
-        IMethodPreviewService? previews = null)
+        IMethodPreviewService? previews = null,
+        IUpdateCheckService? checks = null,
+        IOriginalsRefresher? refresher = null,
+        IReviewCodeService? reviewCode = null,
+        ILogger<EditorViewModel>? logger = null)
+        : this(DiskFileSystemProbe.Instance, session, dialogs, filePicker, windows, assemblies, runner, timeProvider, clipboard, docsRunner, recent, code, previews,
+            checks, refresher, reviewCode, logger)
     {
+    }
+
+    /// <summary>
+    /// Creates the view-model with its own way of asking the disk whether a file exists (tests).
+    /// </summary>
+    internal EditorViewModel(
+        IFileSystemProbe probe,
+        ProjectSession session,
+        IDialogService dialogs,
+        IFilePickerService filePicker,
+        IWindowService windows,
+        IGameAssemblyService assemblies,
+        IPatchRunner runner,
+        TimeProvider? timeProvider = null,
+        IClipboardService? clipboard = null,
+        IDocsRunner? docsRunner = null,
+        IRecentProjectsStore? recent = null,
+        IGameCodeService? code = null,
+        IMethodPreviewService? previews = null,
+        IUpdateCheckService? checks = null,
+        IOriginalsRefresher? refresher = null,
+        IReviewCodeService? reviewCode = null,
+        ILogger<EditorViewModel>? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(probe);
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(filePicker);
@@ -105,12 +141,21 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         {
             Layers = new LayerListViewModel(session, ApplyLayerEdit, dialogs, filePicker) { Announce = Announce, BeforeChange = CommitBeforeLayerChange },
         };
-        PatchRun = new PatchRunViewModel(session, runner, dialogs, assemblies, null, null, clipboard, _clock, code) { BeforeRun = CommitBeforeRun };
+        PatchRun = new PatchRunViewModel(session, runner, dialogs, assemblies, null, probe, clipboard, _clock, code) { BeforeRun = CommitBeforeRun };
         PatchRun.GoToHookRequested += OnGoToHookRequested;
         PatchRun.PropertyChanged += OnPatchRunPropertyChanged;
         FailedHookMarker.Attach(PatchRun, HookList, Tabs);
         CodeBrowser = CreateCodeBrowser();
         Notice = AlignedNotice(session.CloneCategoriesAligned);
+        Review = CreateReview(checks, refresher, reviewCode, logger);
+        if (checks is not null)
+        {
+            PatchRun.CheckBeforeRun = Review.EnsureCheckedAsync;
+            PatchRun.UnverifiedHooksQuestion = Review.UnverifiedHooksQuestion;
+        }
+
+        // Last: the check can end at once, and its result edits the project.
+        StartupCheck = checks is not null && PatchRun.DisabledReason is null ? RunStartupCheckAsync(probe) : Task.CompletedTask;
     }
 
     /// <summary>
@@ -313,7 +358,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Stops following the session and the list, cancels a patch run and a docs run in progress, disposes the settings and the editors of the open tabs (the tabs stay in <see cref="Tabs"/>). Safe to call more than once.
+    /// Stops following the session and the list, cancels a patch run, a docs run and a check of <see cref="Review"/> in progress, disposes the settings and the editors of the open tabs (the tabs stay in <see cref="Tabs"/>). Safe to call more than once.
     /// </summary>
     public void Dispose()
     {
@@ -327,8 +372,11 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         HookList.PropertyChanged -= OnHookListPropertyChanged;
         PatchRun.GoToHookRequested -= OnGoToHookRequested;
         PatchRun.PropertyChanged -= OnPatchRunPropertyChanged;
+        _freed?.TrySetResult();
         _docsRun?.Cancel();
         PatchRun.Dispose();
+        Review.PropertyChanged -= OnReviewPropertyChanged;
+        Review.Dispose();
         CodeBrowser?.Dispose();
         Settings.Dispose();
         HookList.Dispose();
@@ -472,8 +520,8 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
             pane.GoToHookRequested -= OnGoToHookRequested;
         }
 
-        // The settings are the shell's own: they follow the project whether their tab is open or not.
-        if (!ReferenceEquals(tab.Content, Settings))
+        // The settings and the review are the shell's own: they follow the project whether their tab is open or not.
+        if (!ReferenceEquals(tab.Content, Settings) && !ReferenceEquals(tab.Content, Review))
         {
             (tab.Content as IDisposable)?.Dispose();
         }
@@ -602,6 +650,13 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         if (IsGeneratingDocs)
         {
             Error = _docsRunningMessage;
+
+            return false;
+        }
+
+        if (Review.IsPreparing)
+        {
+            Error = _preparingRunMessage;
 
             return false;
         }
@@ -756,11 +811,18 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Closes the editor window, asking first when there are unsaved changes or a value that cannot be applied; after Save it closes only once the save completed.
-    /// A patch writing into the game folder is cancelled and waited for first, as a write that dies with the process leaves the folder half patched.
+    /// A patch writing into the game folder is cancelled and waited for first, as a write that dies with the process leaves the folder half patched. A preparation
+    /// of new game files is waited for before anything is asked.
     /// </summary>
     [RelayCommand(CanExecute = nameof(CanRun), AllowConcurrentExecutions = true)]
-    private Task CloseAsync() =>
-        RunAsync(async settled =>
+    private async Task CloseAsync()
+    {
+        if (!await WaitForPreparationAsync())
+        {
+            return;
+        }
+
+        await RunAsync(async settled =>
         {
             if (settled && !Session.IsDirty)
             {
@@ -788,6 +850,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
                     break;
             }
         });
+    }
 
     /// <summary>
     /// Closing cancels what is running, and a clean project has no other question on the way out: so this one is asked, with no as the default.

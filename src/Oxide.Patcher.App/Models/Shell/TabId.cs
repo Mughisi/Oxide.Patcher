@@ -19,6 +19,11 @@ public readonly record struct TabId(TabKind Kind, string Value)
     public static TabId Settings { get; } = new(TabKind.Settings, string.Empty);
 
     /// <summary>
+    /// The identity of the tab of the game update review; there is one.
+    /// </summary>
+    public static TabId UpdateReview { get; } = new(TabKind.UpdateReview, string.Empty);
+
+    /// <summary>
     /// The identity of the tab of a hook.
     /// </summary>
     /// <param name="id">The hook.</param>

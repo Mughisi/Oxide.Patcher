@@ -285,7 +285,7 @@ public class HookHeaderViewTests
             _ = await OpenAsync<InitOxideHookViewModel>(rig, _initOxide);
 
             Assert.DoesNotContain(WindowHelpers.Descendants<RadioButton>(Header(rig)), static button => button.IsVisible);
-            Assert.Contains("Ox", HeaderTexts(rig));
+            Assert.Contains("IO", HeaderTexts(rig));
         });
     }
 

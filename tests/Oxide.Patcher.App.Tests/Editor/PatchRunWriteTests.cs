@@ -117,6 +117,8 @@ public sealed class PatchRunWriteTests : IDisposable
     [Fact]
     public async Task The_confirmation_names_the_trimmed_folder_and_a_network_folder_too()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Network paths are Windows paths.");
+
         const string unc = @"\\nowhere.invalid\share\Managed";
         var (session, _) = await OpenAsync(unc);
         session.Apply("pad", static project => project with { TargetDirectory = "  " + unc + " " });

@@ -16,7 +16,7 @@ public sealed class RecentProjectsStoreTests : IDisposable
     private RecentProjectsStore Store(string? directory = null) => new(new FakeAppPaths(directory ?? _temp.Path));
 
     private static RecentProject Project(string path, int minutes = 0, string? name = null, int? hooks = 10) =>
-        new(path, name ?? System.IO.Path.GetFileNameWithoutExtension(path), _start.AddMinutes(minutes), hooks);
+        new(path, name ?? System.IO.Path.GetFileNameWithoutExtension(path.Replace('\\', '/')), _start.AddMinutes(minutes), hooks);
 
     [Fact]
     public async Task Adds_newest_first_and_deduplicates_by_path_ignoring_case()

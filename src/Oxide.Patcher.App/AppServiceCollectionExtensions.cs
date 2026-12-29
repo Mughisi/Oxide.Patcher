@@ -31,6 +31,9 @@ public static class AppServiceCollectionExtensions
         services.TryAddSingleton<IMethodPreviewService, MethodPreviewService>();
         services.TryAddSingleton<IPatchRunner, PatchRunner>();
         services.TryAddSingleton<IDocsRunner, DocsRunner>();
+        services.TryAddSingleton<IOriginalsRefresher, OriginalsRefresher>();
+        services.TryAddSingleton<IUpdateCheckService, UpdateCheckService>();
+        services.TryAddSingleton<IReviewCodeService, ReviewCodeService>();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IClipboardService, UnavailableClipboardService>();
         services.TryAddTransient<LauncherViewModel>();

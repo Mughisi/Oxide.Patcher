@@ -415,7 +415,12 @@ public sealed class CodeView : Control
 
         var line = _lines[shown - 1];
 
-        return line.Number?.ToString(CultureInfo.CurrentCulture) ?? (line.Kind == CodeLineKind.HookHeader ? null : "+");
+        return line.Number?.ToString(CultureInfo.CurrentCulture) ?? line.Kind switch
+        {
+            CodeLineKind.HookHeader => null,
+            CodeLineKind.Removed => "−",
+            _ => "+",
+        };
     }
 
     private void OnPress(object sender, MouseButtonEventArgs e)

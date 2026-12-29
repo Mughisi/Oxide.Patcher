@@ -24,4 +24,14 @@ public enum CodeLineKind
     /// The strip that names the hook whose lines follow.
     /// </summary>
     HookHeader,
+
+    /// <summary>
+    /// A line that only the new one of two compared texts has.
+    /// </summary>
+    Added,
+
+    /// <summary>
+    /// A line that only the old one of two compared texts has.
+    /// </summary>
+    Removed,
 }

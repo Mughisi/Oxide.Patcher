@@ -153,6 +153,20 @@ public sealed class HookEditorViewModelTests : IDisposable
     });
 
     [Fact]
+    public Task A_save_that_writes_a_context_keeps_what_is_typed() => UiThread.RunAsync(async () =>
+    {
+        var (session, shell) = await CreateAsync();
+        var editor = Open<SimpleHookEditorViewModel>(shell, "OnPlayerHurt");
+        session.Contexts.Record(session.Project, [(editor.Id, "c1")]);
+        editor.ArgumentString = "banana";
+
+        await session.SaveAsync(Token);
+
+        Assert.Equal("c1", Hook<SimpleHook>(session, editor.Id).ContextFingerprint);
+        Assert.Equal("banana", editor.ArgumentString);
+    });
+
+    [Fact]
     public Task An_invalid_argument_string_shows_an_error_and_applies_nothing() => UiThread.RunAsync(async () =>
     {
         var (session, shell) = await CreateAsync();

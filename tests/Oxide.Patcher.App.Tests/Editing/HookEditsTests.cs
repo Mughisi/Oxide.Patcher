@@ -68,7 +68,7 @@ public sealed class HookEditsTests
 
         var hooks = result.Layers[0].Manifests[0].Hooks;
         Assert.Equal(["A", "B", "C", "Init"], hooks.Select(static h => h.Name));
-        Assert.Equal(replacement, hooks[0]);
+        Assert.Equal(replacement with { ContextFingerprint = null }, hooks[0]);
         Assert.Equal(project.Layers[0].Manifests[0].Hooks[1], hooks[1]);
         Assert.Equal(project.Layers[0].Manifests[0].Hooks[2], hooks[2]);
         Assert.Equal(project.Layers[0].Manifests[0].Hooks[3], hooks[3]);
@@ -147,7 +147,7 @@ public sealed class HookEditsTests
         Assert.Equal(modify.AssemblyName, converted.AssemblyName);
         Assert.Equal(modify.TypeName, converted.TypeName);
         Assert.Equal(modify.FlagReason, converted.FlagReason);
-        Assert.Equal(modify.ContextFingerprint, converted.ContextFingerprint);
+        Assert.Null(converted.ContextFingerprint);
         Assert.Equal(modify.Disabled, converted.Disabled);
         Assert.Equal(ReturnBehavior.ExitWhenValidType, converted.ReturnBehavior);
         Assert.Equal(ArgumentBehavior.UseArgumentString, converted.ArgumentBehavior);
@@ -308,6 +308,138 @@ public sealed class HookEditsTests
 
         Assert.NotSame(project, result);
         Assert.NotEqual(project, result);
+    }
+
+    [Fact]
+    public void Moving_a_hook_drops_its_context()
+    {
+        var hook = Simple("A", index: 3);
+        var project = Project(Layer("base", false, hook));
+
+        var result = HookEdits.UpdateSimple(project, hook.Id, static h => h with { InjectionIndex = 4 });
+
+        Assert.Null(Find(result, hook.Id).ContextFingerprint);
+    }
+
+    [Fact]
+    public void Moving_a_hook_to_another_method_drops_its_context()
+    {
+        var hook = Simple("A");
+        var project = Project(Layer("base", false, hook));
+        HookDefinition[] moved =
+        [
+            hook with { TypeName = "BaseNpc" },
+            hook with { Signature = _hurt with { Parameters = ["System.Int32"] } },
+            hook with { AssemblyName = "Other.dll" },
+        ];
+
+        Assert.All(moved, replacement => Assert.Null(Find(HookEdits.ReplaceHook(project, hook.Id, replacement), hook.Id).ContextFingerprint));
+    }
+
+    [Fact]
+    public void Changing_the_index_base_drops_it()
+    {
+        var project = Standard();
+        var id = HookId.From(_assembly, "BasePlayer", _hurt, "A");
+
+        var result = HookEdits.UpdateSimple(project, id, static h => h with { IndexBase = IndexBase.Modified });
+
+        Assert.Null(Find(result, id).ContextFingerprint);
+    }
+
+    [Fact]
+    public void Changing_how_much_a_Modify_hook_removes_drops_it()
+    {
+        var project = Standard();
+        var id = HookId.From(_assembly, "BasePlayer", _hurt, "B");
+
+        var result = HookEdits.UpdateModify(project, id, static h => h with { RemoveCount = 3 });
+
+        Assert.Null(Find(result, id).ContextFingerprint);
+    }
+
+    [Fact]
+    public void Changing_the_argument_string_keeps_it()
+    {
+        var project = Standard();
+        var id = HookId.From(_assembly, "BasePlayer", _hurt, "A");
+
+        var result = HookEdits.UpdateSimple(project, id, static h => h with { ArgumentString = "this.owner" });
+
+        Assert.Equal("fp", Find(result, id).ContextFingerprint);
+    }
+
+    [Fact]
+    public void Converting_to_Modify_at_the_same_place_keeps_it()
+    {
+        var project = Standard();
+        var id = HookId.From(_assembly, "BasePlayer", _hurt, "A");
+
+        var result = HookEdits.ConvertToModify(project, id, [], 0);
+
+        Assert.Equal("fp", Assert.IsType<ModifyHook>(Find(result, id)).ContextFingerprint);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Converting_between_Simple_and_a_Modify_hook_that_covers_one_instruction_keeps_it(int removeCount)
+    {
+        var simple = Simple("A");
+        var project = Project(Layer("base", false, simple));
+
+        var modify = HookEdits.ConvertToModify(project, simple.Id, [], removeCount);
+        var back = HookEdits.ConvertToSimple(modify, simple.Id, ReturnBehavior.Continue, ArgumentBehavior.None, null);
+
+        Assert.Equal("fp", Assert.IsType<ModifyHook>(Find(modify, simple.Id)).ContextFingerprint);
+        Assert.Equal("fp", Assert.IsType<SimpleHook>(Find(back, simple.Id)).ContextFingerprint);
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    public void Removing_one_instruction_or_none_covers_as_much_and_keeps_it(int from, int to)
+    {
+        var modify = Modify("B") with { RemoveCount = from };
+        var project = Project(Layer("base", false, modify));
+
+        var result = HookEdits.UpdateModify(project, modify.Id, h => h with { RemoveCount = to });
+
+        Assert.Equal("fp2", Find(result, modify.Id).ContextFingerprint);
+    }
+
+    [Fact]
+    public void Converting_a_Modify_hook_that_removes_two_to_Simple_drops_it()
+    {
+        var project = Standard();
+        var id = HookId.From(_assembly, "BasePlayer", _hurt, "B");
+
+        var result = HookEdits.ConvertToSimple(project, id, ReturnBehavior.Continue, ArgumentBehavior.None, null);
+
+        Assert.Null(Assert.IsType<SimpleHook>(Find(result, id)).ContextFingerprint);
+    }
+
+    [Fact]
+    public void Converting_a_Simple_hook_to_a_Modify_hook_that_removes_two_drops_it()
+    {
+        var project = Standard();
+        var id = HookId.From(_assembly, "BasePlayer", _hurt, "A");
+
+        var result = HookEdits.ConvertToModify(project, id, [], 2);
+
+        Assert.Null(Assert.IsType<ModifyHook>(Find(result, id)).ContextFingerprint);
+    }
+
+    [Fact]
+    public void A_context_set_after_the_hook_moved_is_kept()
+    {
+        var project = Standard();
+        var id = HookId.From(_assembly, "BasePlayer", _hurt, "A");
+        var moved = HookEdits.UpdateSimple(project, id, static h => h with { InjectionIndex = 9 });
+
+        var result = HookEdits.UpdateSimple(moved, id, static h => h with { ContextFingerprint = "new" });
+
+        Assert.Equal("new", Find(result, id).ContextFingerprint);
     }
 
     [Fact]

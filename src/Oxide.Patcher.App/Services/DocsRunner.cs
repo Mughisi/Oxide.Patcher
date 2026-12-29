@@ -44,7 +44,6 @@ public sealed class DocsRunner : IDocsRunner
     public async Task<DocsRunResult> RunAsync(DocsRunRequest request, IProgress<PatchProgress>? progress, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-
         ct.ThrowIfCancellationRequested();
 
         if (!Directory.Exists(request.GameFolder))

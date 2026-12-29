@@ -362,6 +362,7 @@ public sealed class EditorCodePaneTests : IDisposable
         services.AddSingleton<IGameAssemblyService>(_assemblies);
         services.AddSingleton<IGameCodeService>(_code);
         services.AddSingleton<IPatchRunner>(new FakePatchRunner());
+        services.AddSingleton<IUpdateCheckService>(new FakeUpdateCheckService());
         services.AddSingleton<IDocsRunner>(new FakeDocsRunner());
         services.AddPatcherApp();
         using var provider = services.BuildServiceProvider();

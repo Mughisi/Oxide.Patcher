@@ -150,13 +150,13 @@ internal sealed class WpfWindowService(IServiceProvider services, IEditorViewMod
     }
 
     /// <summary>
-    /// Called when Windows asks to end the session. Applies typed text first, and refuses while an editor is patching the game folder, has unsaved changes or has text that
-    /// cannot be applied, bringing that editor to the front. The exit is not marked, as another application can still refuse the end.
+    /// Called when Windows asks to end the session. Applies typed text first, and refuses while an editor is patching the game folder, is preparing new game files, has
+    /// unsaved changes or has text that cannot be applied, bringing that editor to the front. The exit is not marked, as another application can still refuse the end.
     /// </summary>
     /// <returns>True when the end of the session must be cancelled.</returns>
     internal bool PrepareSessionEnd()
     {
-        if (_editors.FirstOrDefault(static entry => entry.Window.ViewModel.PatchRun.HasInPlaceRun).Window is { } writing)
+        if (_editors.FirstOrDefault(static entry => entry.Window.ViewModel.PatchRun.HasInPlaceRun || entry.Window.ViewModel.Review.IsPreparing).Window is { } writing)
         {
             Bring(writing);
 

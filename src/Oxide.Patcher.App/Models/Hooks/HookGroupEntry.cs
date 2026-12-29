@@ -21,6 +21,11 @@ public sealed class HookGroupEntry : ObservableObject
     public string Key { get; }
 
     /// <summary>
+    /// How many hooks of the group match the filter of the list; the hooks shown only for their chain are not counted.
+    /// </summary>
+    public int Count => _state.CountOf(Key);
+
+    /// <summary>
     /// Whether the group is shown expanded; setting it collapses or expands the group (ignored while a search forces every group open).
     /// </summary>
     public bool IsExpanded
@@ -42,4 +47,6 @@ public sealed class HookGroupEntry : ObservableObject
     }
 
     internal void Refresh() => OnPropertyChanged(nameof(IsExpanded));
+
+    internal void RefreshCount() => OnPropertyChanged(nameof(Count));
 }

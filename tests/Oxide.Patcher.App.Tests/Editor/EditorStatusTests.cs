@@ -34,7 +34,26 @@ public sealed class EditorStatusTests
     {
         var rows = Rows(HookOutcome.Failed, failed).Concat(Rows(HookOutcome.Skipped, skipped)).ToArray();
 
-        Assert.Equal(new EditorStatus(text, tone), EditorStatus.Of(state, isVerify, rows, problems, flagged));
+        var status = EditorStatus.Of(state, isVerify, rows, problems, flagged);
+
+        Assert.Equal((text, tone), (status.Text, status.Tone));
+    }
+
+    [Theory]
+    [InlineData(PatchRunState.None, 0, 3, true)]
+    [InlineData(PatchRunState.None, 0, 0, false)]
+    [InlineData(PatchRunState.Completed, 0, 2, true)]
+    [InlineData(PatchRunState.Stale, 0, 2, true)]
+    [InlineData(PatchRunState.Completed, 1, 2, false)]
+    [InlineData(PatchRunState.Completed, 0, 0, false)]
+    [InlineData(PatchRunState.Running, 0, 2, false)]
+    [InlineData(PatchRunState.Failed, 0, 2, false)]
+    [InlineData(PatchRunState.Cancelled, 0, 2, false)]
+    public void A_status_that_only_counts_hooks_to_review_opens_the_review(PatchRunState state, int failed, int flagged, bool opens)
+    {
+        var rows = Rows(HookOutcome.Failed, failed).ToArray();
+
+        Assert.Equal(opens, EditorStatus.Of(state, isVerify: true, rows, failed, flagged).OpensReview);
     }
 
     private static IEnumerable<PatchRunHookRow> Rows(HookOutcome outcome, int count) =>
@@ -53,7 +72,7 @@ public sealed class EditorStatusTests
             Assert.Equal("Oxide.Core found", editor.OxideCoreText);
 
             Assert.True(editor.ApplyEdit("flag", project => Oxide.Patcher.App.Editing.HookEdits.UpdateSimple(project, NavigationRig.HealHook.Id, hook => hook with { Flagged = true })));
-            Assert.Equal(new EditorStatus("1 hook needs review", StatusTone.Warning), editor.Status);
+            Assert.Equal(new EditorStatus("1 hook needs review", StatusTone.Warning, OpensReview: true), editor.Status);
             Assert.Contains(nameof(EditorViewModel.Status), changes);
 
             changes.Clear();

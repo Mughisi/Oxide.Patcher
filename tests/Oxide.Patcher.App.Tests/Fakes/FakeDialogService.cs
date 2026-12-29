@@ -20,6 +20,11 @@ internal sealed class FakeDialogService : IDialogService
     public SaveChoice SaveAnswer { get; set; } = SaveChoice.Save;
 
     /// <summary>
+    /// When set, the answer of <see cref="AskToSaveAsync"/>: the question stays open until it completes.
+    /// </summary>
+    public Task<SaveChoice>? OpenSaveQuestion { get; set; }
+
+    /// <summary>
     /// What <see cref="PromptConvertAsync"/> answers (true: the user accepted).
     /// </summary>
     public bool ConvertAnswer { get; set; } = true;
@@ -67,7 +72,7 @@ internal sealed class FakeDialogService : IDialogService
     {
         SaveQuestions.Add(documentName);
 
-        return ValueTask.FromResult(SaveAnswer);
+        return OpenSaveQuestion is { } open ? new ValueTask<SaveChoice>(open) : ValueTask.FromResult(SaveAnswer);
     }
 
     public ValueTask<bool> PromptConvertAsync(ConvertDialogViewModel dialog)
@@ -78,9 +83,15 @@ internal sealed class FakeDialogService : IDialogService
         return ValueTask.FromResult(ConvertAnswer);
     }
 
+    /// <summary>
+    /// Runs as <see cref="ShowErrorAsync"/> is called: what has happened by the time the dialog opens.
+    /// </summary>
+    public Action<string>? OnError { get; set; }
+
     public ValueTask ShowErrorAsync(string title, string message)
     {
         Errors.Add((title, message));
+        OnError?.Invoke(message);
 
         return ValueTask.CompletedTask;
     }

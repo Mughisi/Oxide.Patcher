@@ -1337,10 +1337,17 @@ public abstract partial class HookEditorViewModel : ObservableObject, INotifyDat
         RefreshDeleteNote();
     }
 
-    // Whether the two differ in nothing a field shows: only in the base or the flag (the header shows the flag, and follows it without a reload), and, for a clone, whose box shows the category of
-    // its first hook, in the category.
+    // Whether the two differ in nothing a field shows: only in the base, the context fingerprint or the flag (the header shows the flag, and follows it without a reload), and, for a clone, whose
+    // box shows the category of its first hook, in the category.
     private static bool DiffersOutsideTheFieldsOnly(HookDefinition hook, HookDefinition shown, bool clone) =>
-        hook.Equals(shown with { BaseHookName = hook.BaseHookName, Flagged = hook.Flagged, FlagReason = hook.FlagReason, Category = clone ? hook.Category : shown.Category });
+        hook.Equals(shown with
+        {
+            BaseHookName = hook.BaseHookName,
+            ContextFingerprint = hook.ContextFingerprint,
+            Flagged = hook.Flagged,
+            FlagReason = hook.FlagReason,
+            Category = clone ? hook.Category : shown.Category,
+        });
 
     private void Detach()
     {

@@ -45,9 +45,7 @@ public sealed class GameCodeService : IGameCodeService, IDisposable
     public async ValueTask<DecompileResult> DecompileAsync(string gameFolder, MethodKey key, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(gameFolder);
-
         ct.ThrowIfCancellationRequested();
-
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (string.IsNullOrWhiteSpace(gameFolder))

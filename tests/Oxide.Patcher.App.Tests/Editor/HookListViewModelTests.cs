@@ -29,6 +29,9 @@ public sealed class HookListViewModelTests : IDisposable
 
     private static string[] Names(HookListViewModel list) => [.. list.Items.Select(static item => item.Name)];
 
+    // The hooks the filter matches, without the rows that are shown only for their chain.
+    private static string[] Matching(HookListViewModel list) => [.. list.Items.Where(static item => !item.IsFilteredOut).Select(static item => item.Name)];
+
     private static List<NotifyCollectionChangedEventArgs> Watch(HookListViewModel list)
     {
         var events = new List<NotifyCollectionChangedEventArgs>();
@@ -157,20 +160,20 @@ public sealed class HookListViewModelTests : IDisposable
         var (_, list) = await CreateAsync(project);
 
         list.SearchText = "ondisplayed";
-        Assert.Equal(["unique-name"], Names(list));
+        Assert.Equal(["unique-name"], Matching(list));
 
         list.SearchText = "UNIQUE-NAME";
-        Assert.Equal(["unique-name"], Names(list));
+        Assert.Equal(["unique-name"], Matching(list));
 
         list.SearchText = "servermgr";
-        Assert.Equal(["InitOxide"], Names(list));
+        Assert.Equal(["InitOxide"], Matching(list));
 
         list.SearchText = "spawn(";
-        Assert.Equal(["OnEntitySpawned"], Names(list));
+        Assert.Equal(["OnEntitySpawned"], Matching(list));
 
         list.SearchText = "String";
-        Assert.Equal(list.Items.Count, list.VisibleCount);
-        Assert.All(list.Items, static item => Assert.Contains("String", item.MethodText, StringComparison.Ordinal));
+        Assert.Equal(Matching(list).Length, list.VisibleCount);
+        Assert.All(list.Items.Where(static item => !item.IsFilteredOut), static item => Assert.Contains("String", item.MethodText, StringComparison.Ordinal));
 
         list.SearchText = "nothing matches this";
         Assert.Empty(list.Items);
@@ -181,7 +184,7 @@ public sealed class HookListViewModelTests : IDisposable
         Assert.Equal(5, list.VisibleCount);
 
         list.SearchText = "  OnPlayerInit  ";
-        Assert.Equal(["OnPlayerInit"], Names(list));
+        Assert.Equal(["OnPlayerInit"], Matching(list));
     }
 
     [Fact]
@@ -209,31 +212,31 @@ public sealed class HookListViewModelTests : IDisposable
         var resolvedOrder = EditorCorpus.Flatten(session.Resolved).Select(static h => h.Hook.Name).ToArray();
 
         list.KindFilter = HookKindFilter.Simple;
-        Assert.Equal(resolvedOrder.Where(static n => n is "OnPlayerHurt" or "OnEntitySpawned" or "OnPlayerKilled"), Names(list));
+        Assert.Equal(resolvedOrder.Where(static n => n is "OnPlayerHurt" or "OnEntitySpawned" or "OnPlayerKilled"), Matching(list));
         Assert.Equal(3, list.VisibleCount);
 
         list.FailedOnly = true;
-        Assert.Equal(["OnPlayerHurt"], Names(list));
+        Assert.Equal(["OnPlayerHurt"], Matching(list));
 
         list.KindFilter = HookKindFilter.All;
-        Assert.Equal(resolvedOrder.Where(static n => n is "OnPlayerHurt" or "OnPlayerInit"), Names(list));
+        Assert.Equal(resolvedOrder.Where(static n => n is "OnPlayerHurt" or "OnPlayerInit"), Matching(list));
         Assert.Equal(2, list.VisibleCount);
 
         list.KindFilter = HookKindFilter.Modify;
-        Assert.Equal(["OnPlayerInit"], Names(list));
+        Assert.Equal(["OnPlayerInit"], Matching(list));
 
         list.KindFilter = HookKindFilter.InitializeOxide;
         Assert.Empty(list.Items);
 
         list.KindFilter = HookKindFilter.All;
         list.SearchText = "hurt";
-        Assert.Equal(["OnPlayerHurt"], Names(list));
+        Assert.Equal(["OnPlayerHurt"], Matching(list));
 
         list.FailedOnly = false;
         list.SearchText = string.Empty;
         Assert.Equal(5, list.VisibleCount);
         Assert.Equal(5, list.TotalCount);
-        Assert.Equal(resolvedOrder, Names(list));
+        Assert.Equal(resolvedOrder, Matching(list));
     }
 
     [Fact]
@@ -248,11 +251,11 @@ public sealed class HookListViewModelTests : IDisposable
         list.SetFailedHooks(new HashSet<HookId> { hurt.Id });
         Assert.True(hurt.Failed);
         Assert.False(spawned.Failed);
-        Assert.Equal([hurt], list.Items);
+        Assert.Equal([hurt], list.Items.Where(static item => !item.IsFilteredOut));
 
         list.SetFailedHooks(new HashSet<HookId> { spawned.Id });
         Assert.False(hurt.Failed);
-        Assert.Equal([spawned], list.Items);
+        Assert.Equal([spawned], list.Items.Where(static item => !item.IsFilteredOut));
 
         list.SetFailedHooks(new HashSet<HookId>());
         Assert.Empty(list.Items);
@@ -331,12 +334,21 @@ public sealed class HookListViewModelTests : IDisposable
         Assert.Empty(events);
         Assert.Equal(2, keptRows.Length);
 
+        // Another hook of its method still matches, so the row stays and is marked.
         session.Apply("rename", project => HookEdits.UpdateSimple(project, hurt.Id, hook => hook with { Name = "Other", HookName = "Else" }));
+        Assert.Empty(events);
+        Assert.True(hurt.IsFilteredOut);
+        Assert.Equal(2, list.VisibleCount);
+
+        // A hook that is alone on its method goes.
+        var init = list.Items.Single(static item => item.Name == "OnPlayerInit");
+        var others = list.Items.Where(item => item != init).ToArray();
+        session.Apply("rename", project => HookEdits.UpdateModify(project, init.Id, static hook => hook with { Name = "Gone", HookName = "Gone" }));
         Assert.Single(events);
         Assert.Equal(NotifyCollectionChangedAction.Remove, events[0].Action);
-        Assert.Same(hurt, events[0].OldItems![0]);
-        Assert.Equal(keptRows, list.Items);
-        Assert.Equal(2, list.VisibleCount);
+        Assert.Same(init, events[0].OldItems![0]);
+        Assert.Equal(others, list.Items);
+        Assert.Equal(1, list.VisibleCount);
     }
 
     [Fact]
@@ -473,16 +485,16 @@ public sealed class HookListViewModelTests : IDisposable
         Assert.True(list.ShowsLayerFilter);
 
         list.SelectedLayer = Choice(list, "custom.opj");
-        Assert.Equal(["B", "Spawned"], Names(list).Order(StringComparer.Ordinal));
+        Assert.Equal(["B", "Spawned"], Matching(list).Order(StringComparer.Ordinal));
         Assert.Equal(2, list.VisibleCount);
         Assert.Equal(3, list.TotalCount);
 
         list.SelectedLayer = Choice(list, "rust.opj");
-        Assert.Equal(["A", "B"], Names(list));
+        Assert.Equal(["A", "B"], Matching(list));
 
         // The filter goes with the others, and a view that hands back nothing changes nothing.
         list.SearchText = "onsecond";
-        Assert.Equal(["B"], Names(list));
+        Assert.Equal(["B"], Matching(list));
         list.SelectedLayer = null!;
         Assert.Equal(Choice(list, "rust.opj"), list.SelectedLayer);
         list.SearchText = string.Empty;
@@ -490,9 +502,9 @@ public sealed class HookListViewModelTests : IDisposable
         // An edit keeps it: the override is gone, so custom.opj has one hook left.
         list.SelectedLayer = Choice(list, "custom.opj");
         session.Apply("remove", project => HookEdits.RemoveHook(project, changed.Id));
-        Assert.Equal(["Spawned"], Names(list));
+        Assert.Equal(["Spawned"], Matching(list));
         session.Undo();
-        Assert.Equal(["B", "Spawned"], Names(list).Order(StringComparer.Ordinal));
+        Assert.Equal(["B", "Spawned"], Matching(list).Order(StringComparer.Ordinal));
 
         list.SelectedLayer = Choice(list, "All layer files");
         Assert.Equal(3, list.VisibleCount);
@@ -575,12 +587,55 @@ public sealed class HookListViewModelTests : IDisposable
         session.Apply("rename", project => HookEdits.UpdateSimple(project, rows["B"].Id, static hook => hook with { Name = "Another" }));
         Assert.Equal("Another", rows["C"].SortName);
 
-        // Without the first in the list, the next of the chain shows the count.
+        // A filter that matches only the nested one keeps the row it hangs under, so the two look as before.
         list.SearchText = "OnThird";
-        Assert.Equal((false, true), (rows["C"].IsNested, rows["C"].ShowsChainCount));
-        Assert.Equal("C", rows["C"].SortName);
+        Assert.Equal(["Another", "C"], Names(list));
+        Assert.Equal((false, true), (rows["B"].IsNested, rows["B"].ShowsChainCount));
+        Assert.Equal((true, false), (rows["C"].IsNested, rows["C"].ShowsChainCount));
+        Assert.Equal((true, false), (rows["B"].IsFilteredOut, rows["C"].IsFilteredOut));
         list.SearchText = string.Empty;
         Assert.Equal((true, false), (rows["C"].IsNested, rows["C"].ShowsChainCount));
+    }
+
+    [Fact]
+    public async Task A_filter_keeps_the_whole_chain_of_a_matching_hook_and_counts_only_the_matches()
+    {
+        var chain = HookChains.Chain(3).Cast<SimpleHook>().ToArray();
+        var alone = EditorCorpus.Simple("Alone", EditorCorpus.Main, "BasePlayer", EditorCorpus.Init);
+        var (_, list) = await CreateAsync(HookChains.Project(chain[0], chain[1], chain[2] with { HookName = "OnThird" }, alone));
+        var rows = list.Items.ToDictionary(static item => item.Name);
+        var file = list.Groups.GetEntry(rows["A"].FileKey);
+        var category = list.Groups.GetEntry(rows["A"].CategoryKey);
+        Assert.Equal((4, 4), (file.Count, category.Count));
+        var counts = new List<string?>();
+        category.PropertyChanged += (_, e) => counts.Add(e.PropertyName);
+
+        list.SearchText = "OnThird";
+
+        Assert.Equal(["A", "B", "C"], Names(list));
+        Assert.Equal([true, true, false], list.Items.Select(static item => item.IsFilteredOut));
+        Assert.Equal((false, true), (rows["A"].IsNested, rows["A"].ShowsChainCount));
+        Assert.True(rows["B"].IsNested && rows["C"].IsNested);
+        Assert.Equal((1, 1, 1), (list.VisibleCount, file.Count, category.Count));
+        Assert.Contains(nameof(HookGroupEntry.Count), counts);
+        Assert.EndsWith("outside the filter", rows["A"].ToolTip, StringComparison.Ordinal);
+        Assert.DoesNotContain("outside the filter", rows["C"].ToolTip, StringComparison.Ordinal);
+
+        list.SearchText = string.Empty;
+
+        Assert.All(list.Items, static item => Assert.False(item.IsFilteredOut));
+        Assert.Equal((4, 4, 4), (list.VisibleCount, file.Count, category.Count));
+
+        // The same for the hooks that failed; a chain with no match goes as a whole.
+        list.SetFailedHooks(new HashSet<HookId> { rows["B"].Id });
+        list.FailedOnly = true;
+        Assert.Equal(["A", "B", "C"], Names(list));
+        Assert.Equal([true, false, true], list.Items.Select(static item => item.IsFilteredOut));
+        Assert.Equal(1, list.VisibleCount);
+
+        list.SetFailedHooks(new HashSet<HookId>());
+        Assert.Empty(list.Items);
+        Assert.Equal(0, list.VisibleCount);
     }
 
     [Fact]
@@ -615,16 +670,19 @@ public sealed class HookListViewModelTests : IDisposable
         var (session, list) = await CreateAsync();
         var shell = new EditorViewModel(session, new FakeDialogService(), new FakeFilePickerService(), new FakeWindowService(), new FakeGameAssemblyService(), new FakePatchRunner());
         shell.HookList.SelectedLayer = Choice(shell.HookList, "custom.opj");
-        var killed = shell.HookList.Items.Single().Id;
+        var killed = shell.HookList.Items.Single(static row => !row.IsFilteredOut).Id;
 
-        // One the filter shows keeps it.
+        // One the filter shows keeps it, and so does one that is on screen for its chain only.
         shell.OpenHookCommand.Execute(killed);
         Assert.Equal("custom.opj", shell.HookList.SelectedLayer.Text);
-
         shell.OpenHookCommand.Execute(EditorCorpus.PlayerHurt.Id);
+        Assert.Equal("custom.opj", shell.HookList.SelectedLayer.Text);
+        Assert.Equal("OnPlayerHurt", shell.SelectedTab!.Title);
+
+        shell.OpenHookCommand.Execute(EditorCorpus.PlayerInit.Id);
         Assert.Equal(new LayerChoice(null, "All layer files"), shell.HookList.SelectedLayer);
         Assert.Equal(5, shell.HookList.VisibleCount);
-        Assert.Equal("OnPlayerHurt", shell.SelectedTab!.Title);
+        Assert.Equal("OnPlayerInit", shell.SelectedTab!.Title);
     }
 
     [Fact]

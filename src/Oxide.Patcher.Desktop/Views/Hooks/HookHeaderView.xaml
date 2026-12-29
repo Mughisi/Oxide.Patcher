@@ -41,7 +41,7 @@
           <Setter Property="AutomationProperties.Name" Value="IL hook" />
         </DataTrigger>
         <DataTrigger Binding="{Binding Kind}" Value="InitializeOxide">
-          <Setter Property="Text" Value="Ox" />
+          <Setter Property="Text" Value="IO" />
           <Setter Property="AutomationProperties.Name" Value="Initialize Oxide hook" />
         </DataTrigger>
       </Style.Triggers>

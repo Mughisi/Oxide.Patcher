@@ -91,36 +91,66 @@
       </Style>
 
       <!--
-        The status chip: the colour follows the tone of the status. A click shows what the last run reported (the patch drawer, on the hooks that were not applied); before the first run there is nothing
-        to show, and a click runs Verify. The help text, which is the tooltip too, says which of the two it is, or why Verify can't run. While there is nothing to report the chip is hidden.
+        The status, at the left of the status bar: plain text in the colour of its tone. A click opens the update review when it only says that hooks need review, and
+        otherwise what the last run reported (the patch drawer, on the hooks that were not applied). The help text, which is the tooltip too, says which of the two it
+        is. While there is nothing to report it is hidden.
       -->
-      <Style x:Key="StatusChipStyle" TargetType="Button" BasedOn="{StaticResource PillStyle}">
+      <Style x:Key="StatusChipStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Padding" Value="5,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Command" Value="{x:Static views:PatchDrawerCommands.Show}" />
         <Setter Property="AutomationProperties.HelpText">
           <Setter.Value>
             <Binding Path="Status.Text" Mode="OneWay" StringFormat="{}{0}. Show the problems of the last run" />
           </Setter.Value>
         </Setter>
+        <Setter Property="Template">
+          <Setter.Value>
+            <ControlTemplate TargetType="Button">
+              <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="3" Padding="{TemplateBinding Padding}">
+                <ContentPresenter VerticalAlignment="Center" />
+              </Border>
+              <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                  <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.PanelRaised}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                  <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.PanelHover}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                  <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                  <Setter TargetName="Root" Property="Opacity" Value="0.6" />
+                </Trigger>
+              </ControlTemplate.Triggers>
+            </ControlTemplate>
+          </Setter.Value>
+        </Setter>
         <Style.Triggers>
           <DataTrigger Binding="{Binding Status}" Value="{x:Static ed:EditorStatus.NotChecked}">
             <Setter Property="Visibility" Value="Collapsed" />
           </DataTrigger>
-          <DataTrigger Binding="{Binding PatchRun.State}" Value="None">
-            <Setter Property="Command" Value="{Binding PatchRun.VerifyCommand}" />
-            <Setter Property="AutomationProperties.HelpText" Value="{Binding PatchRun.DisabledReason, Mode=OneWay, TargetNullValue={StaticResource VerifyTip}}" />
+          <DataTrigger Binding="{Binding Status.OpensReview}" Value="True">
+            <Setter Property="Command" Value="{Binding OpenUpdateReviewCommand}" />
+            <Setter Property="AutomationProperties.HelpText">
+              <Setter.Value>
+                <Binding Path="Status.Text" Mode="OneWay" StringFormat="{}{0}. Open the update review" />
+              </Setter.Value>
+            </Setter>
           </DataTrigger>
           <DataTrigger Binding="{Binding Status.Tone}" Value="{x:Static ed:StatusTone.Success}">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Success}" />
           </DataTrigger>
           <DataTrigger Binding="{Binding Status.Tone}" Value="{x:Static ed:StatusTone.Warning}">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warning}" />
           </DataTrigger>
           <DataTrigger Binding="{Binding Status.Tone}" Value="{x:Static ed:StatusTone.Danger}">
             <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
           </DataTrigger>
         </Style.Triggers>
       </Style>
@@ -277,7 +307,7 @@
           <RowDefinition x:Name="StatusRow" Height="24" />
         </Grid.RowDefinitions>
 
-        <!-- The top bar. The actions keep their room; in a narrow window the breadcrumb goes first, then the status is cut. -->
+        <!-- The top bar. The actions keep their room; in a narrow window the breadcrumb goes first. -->
         <Border Grid.Row="0" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
           <Grid Margin="10,0">
             <Grid.ColumnDefinitions>
@@ -310,6 +340,7 @@
                             Command="{x:Static views:PatchDrawerCommands.Show}"
                             CommandParameter="{x:Static views:PatchDrawerTab.Log}"
                             CommandTarget="{Binding ElementName=EditorBody}" />
+                  <MenuItem Header="Check for game update" AutomationProperties.Name="Check for game update" Command="{Binding CheckForGameUpdateCommand}" />
                   <Separator />
                   <MenuItem Header="Save" AutomationProperties.Name="Save" Command="{Binding SaveCommand}" InputGestureText="Ctrl+S" />
                   <MenuItem Header="Save as…" AutomationProperties.Name="Save as" Command="{Binding SaveAsCommand}" />
@@ -356,19 +387,6 @@
               </Button>
 
               <!-- The status chip: what the last patch run and the flagged hooks amount to, hidden until there is either. It is how the drawer is reached after a run. -->
-              <Button x:Name="StatusChip"
-                      DockPanel.Dock="Right"
-                      Margin="10,0,10,0"
-                      AutomationProperties.Name="{Binding Status.Text, Mode=OneWay}"
-                      CommandParameter="{x:Static views:PatchDrawerTab.Problems}"
-                      Style="{StaticResource StatusChipStyle}"
-                      ToolTip="{Binding (AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
-                      ToolTipService.ShowOnDisabled="True">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Left" Margin="0,0,6,0" VerticalAlignment="Center" FontFamily="{DynamicResource Font.Icons}" FontSize="11" Text="&#xE7C1;" />
-                  <TextBlock VerticalAlignment="Center" Text="{Binding Status.Text, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                </DockPanel>
-              </Button>
 
               <!-- Where the tab in front is; it takes the width that is left. -->
               <TextBlock x:Name="Breadcrumb"
@@ -417,228 +435,257 @@
           </Grid>
         </Border>
 
-        <!-- The rail and the page it selects. -->
-        <Grid Grid.Row="1">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-          </Grid.ColumnDefinitions>
-
-          <Border x:Name="Rail" Grid.Column="0" Width="48" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0">
-            <DockPanel Margin="0,4,0,4">
-              <Button DockPanel.Dock="Bottom"
-                      AutomationProperties.Name="Project settings"
-                      Command="{Binding OpenSettingsCommand}"
-                      Style="{StaticResource RailButtonStyle}"
-                      ToolTip="Project settings">
-                <TextBlock FontFamily="{DynamicResource Font.Icons}" FontSize="20" Text="&#xE81E;" />
-              </Button>
-              <StackPanel>
-                <RadioButton x:Name="CodeRail"
-                             AutomationProperties.Name="Code"
-                             GroupName="Rail"
-                             Style="{DynamicResource Style.RadioButton.Rail}"
-                             ToolTip="The game's code (Ctrl+K)"
-                             Visibility="{Binding CodeBrowser, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}">
-                  <!-- Angle brackets and a slash, drawn: the icon font has braces only. -->
-                  <Viewbox Width="20" Height="20">
-                    <Canvas Width="24" Height="24">
-                      <Path Data="M8,8 L3,12 L8,16 M16,8 L21,12 L16,16 M14,5 L10,19"
-                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
-                            StrokeEndLineCap="Round"
-                            StrokeLineJoin="Round"
-                            StrokeStartLineCap="Round"
-                            StrokeThickness="1.8" />
-                    </Canvas>
-                  </Viewbox>
-                </RadioButton>
-                <RadioButton x:Name="HooksRail"
-                             AutomationProperties.Name="Hooks"
-                             GroupName="Rail"
-                             IsChecked="True"
-                             Style="{DynamicResource Style.RadioButton.Rail}"
-                             ToolTip="Hooks">
-                  <Grid Width="22" Height="22">
-                    <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{DynamicResource Font.Icons}" FontSize="20" Text="&#xE8FD;" />
-                    <Border Margin="0,-6,-8,0"
-                            MinWidth="16"
-                            Height="16"
-                            Padding="3,0"
-                            VerticalAlignment="Top"
-                            HorizontalAlignment="Right"
-                            CornerRadius="8"
-                            Background="{DynamicResource Brush.PanelHover}">
-                      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}" Text="{Binding HookCount, Mode=OneWay}" />
-                    </Border>
-                  </Grid>
-                </RadioButton>
-              </StackPanel>
+        <DockPanel Grid.Row="1">
+          <!-- The game files no longer fit the project: what is wrong, under the top bar of every page but the review itself. -->
+          <Border x:Name="ReviewBanner"
+                  DockPanel.Dock="Top"
+                  Padding="14,6"
+                  Background="{DynamicResource Brush.WarningSoft}"
+                  BorderBrush="{DynamicResource Brush.Warning}"
+                  BorderThickness="0,0,0,1">
+            <Border.Style>
+              <Style TargetType="Border">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding ReviewBanner}" Value="{x:Null}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
+            <DockPanel>
+              <Button DockPanel.Dock="Right"
+                      Margin="12,0,0,0"
+                      VerticalAlignment="Center"
+                      AutomationProperties.Name="Review game update"
+                      Command="{Binding OpenUpdateReviewCommand}"
+                      Content="Review" />
+              <TextBlock x:Name="ReviewBannerText" VerticalAlignment="Center" Text="{Binding ReviewBanner, Mode=OneWay}" TextWrapping="Wrap" />
             </DockPanel>
           </Border>
 
-          <!-- The Hooks and Code pages: the hook list or the browser of the game's code at the left, and the open tabs, which the two pages share. -->
-          <Grid x:Name="WorkPage" Grid.Column="1">
+          <!-- The rail and the page it selects. -->
+          <Grid>
             <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="300" MinWidth="240" />
               <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" MinWidth="240" />
+              <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
-            <!-- The side panel: the title of the page, and under it the hook list or the browser. -->
-            <DockPanel Grid.Column="0" Background="{DynamicResource Brush.Panel}">
-              <Grid DockPanel.Dock="Top" Margin="12,10,12,0">
-                <TextBlock Style="{DynamicResource Style.Text.CardTitle}" Text="HOOKS" Visibility="{Binding IsChecked, ElementName=HooksRail, Converter={StaticResource BoolToVisibility}}" />
-                <TextBlock Style="{DynamicResource Style.Text.CardTitle}" Text="CODE" Visibility="{Binding IsChecked, ElementName=CodeRail, Converter={StaticResource BoolToVisibility}}" />
-              </Grid>
-              <Grid>
-                <viewsHooks:HookListView x:Name="HookListPane"
-                                    DataContext="{Binding HookList}"
-                                    OpenCommand="{Binding DataContext.OpenHookCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                    ShowCodeCommand="{Binding DataContext.ShowHookCodeCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                    Visibility="{Binding IsChecked, ElementName=HooksRail, Converter={StaticResource BoolToVisibility}}" />
-                <viewsCode:CodeBrowserView x:Name="CodeBrowserPane"
-                                       DataContext="{Binding CodeBrowser}"
-                                       Visibility="{Binding IsChecked, ElementName=CodeRail, Converter={StaticResource BoolToVisibility}}" />
-              </Grid>
-            </DockPanel>
-            <!-- One line to look at, four pixels to take hold of: it lies over the edges of the two columns beside it. -->
-            <GridSplitter Grid.Column="1"
-                          Panel.ZIndex="1"
-                          Width="4"
-                          MinWidth="0"
-                          Margin="-1,0,-2,0"
-                          HorizontalAlignment="Center"
-                          VerticalAlignment="Stretch"
-                          AutomationProperties.Name="Resize the side panel"
-                          ResizeBehavior="PreviousAndNext">
-              <GridSplitter.Template>
-                <ControlTemplate TargetType="GridSplitter">
-                  <Grid Background="Transparent">
-                    <Rectangle x:Name="Line" Width="1" Margin="1,0,0,0" HorizontalAlignment="Left" Fill="{DynamicResource Brush.Border}" />
-                  </Grid>
-                  <ControlTemplate.Triggers>
-                    <Trigger Property="IsMouseOver" Value="True">
-                      <Setter TargetName="Line" Property="Fill" Value="{DynamicResource Brush.PanelHover}" />
-                    </Trigger>
-                    <Trigger Property="IsKeyboardFocused" Value="True">
-                      <Setter TargetName="Line" Property="Fill" Value="{DynamicResource Brush.Info}" />
-                    </Trigger>
-                  </ControlTemplate.Triggers>
-                </ControlTemplate>
-              </GridSplitter.Template>
-            </GridSplitter>
+            <Border x:Name="Rail" Grid.Column="0" Width="48" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0">
+              <DockPanel Margin="0,4,0,4">
+                <Button DockPanel.Dock="Bottom"
+                        AutomationProperties.Name="Project settings"
+                        Command="{Binding OpenSettingsCommand}"
+                        Style="{StaticResource RailButtonStyle}"
+                        ToolTip="Project settings">
+                  <TextBlock FontFamily="{DynamicResource Font.Icons}" FontSize="20" Text="&#xE81E;" />
+                </Button>
+                <StackPanel>
+                  <RadioButton x:Name="CodeRail"
+                               AutomationProperties.Name="Code"
+                               GroupName="Rail"
+                               Style="{DynamicResource Style.RadioButton.Rail}"
+                               ToolTip="The game's code (Ctrl+K)"
+                               Visibility="{Binding CodeBrowser, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}">
+                    <!-- Angle brackets and a slash, drawn: the icon font has braces only. -->
+                    <Viewbox Width="20" Height="20">
+                      <Canvas Width="24" Height="24">
+                        <Path Data="M8,8 L3,12 L8,16 M16,8 L21,12 L16,16 M14,5 L10,19"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                              StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round"
+                              StrokeStartLineCap="Round"
+                              StrokeThickness="1.8" />
+                      </Canvas>
+                    </Viewbox>
+                  </RadioButton>
+                  <RadioButton x:Name="HooksRail"
+                               AutomationProperties.Name="Hooks"
+                               GroupName="Rail"
+                               IsChecked="True"
+                               Style="{DynamicResource Style.RadioButton.Rail}"
+                               ToolTip="Hooks">
+                    <Grid Width="22" Height="22">
+                      <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{DynamicResource Font.Icons}" FontSize="20" Text="&#xE8FD;" />
+                      <Border Margin="0,-6,-8,0"
+                              MinWidth="16"
+                              Height="16"
+                              Padding="3,0"
+                              VerticalAlignment="Top"
+                              HorizontalAlignment="Right"
+                              CornerRadius="8"
+                              Background="{DynamicResource Brush.PanelHover}">
+                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Text}" Text="{Binding HookCount, Mode=OneWay}" />
+                      </Border>
+                    </Grid>
+                  </RadioButton>
+                </StackPanel>
+              </DockPanel>
+            </Border>
 
-            <Grid x:Name="TabPane" Grid.Column="2" Background="{DynamicResource Brush.Panel}">
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-              </Grid.RowDefinitions>
+            <!-- The Hooks and Code pages: the hook list or the browser of the game's code at the left, and the open tabs, which the two pages share. -->
+            <Grid x:Name="WorkPage" Grid.Column="1">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300" MinWidth="240" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="240" />
+              </Grid.ColumnDefinitions>
 
-              <!-- The tabs: one per open hook, method, type and the project settings, bound to the shell's Tabs and SelectedTab. -->
-              <Border Grid.Row="0">
-                <Border.Style>
-                  <Style TargetType="Border">
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding Tabs.Count}" Value="0">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </Border.Style>
-              <ListBox x:Name="TabStrip"
-                       PreviewMouseDown="OnTabStripMouseDown"
-                       PreviewMouseUp="OnTabStripMouseUp"
-                       MouseLeave="OnTabStripMouseLeave"
-                       Height="34"
-                       Padding="0"
-                       Background="{DynamicResource Brush.Strip}"
-                       BorderBrush="{DynamicResource Brush.Border}"
-                       BorderThickness="0,0,0,1"
-                       AutomationProperties.Name="Open tabs"
-                       ItemContainerStyle="{StaticResource TabStyle}"
-                       ItemsSource="{Binding Tabs}"
-                       ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                       ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                       SelectedItem="{Binding SelectedTab, Mode=TwoWay}">
-                <ListBox.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" />
-                  </ItemsPanelTemplate>
-                </ListBox.ItemsPanel>
-                <ListBox.ItemTemplate>
-                  <DataTemplate>
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock VerticalAlignment="Center" Text="{Binding Title, Mode=OneWay}" />
-                      <!-- The mark of a tab whose editor has edits that are not applied yet (an editor of another kind of content has none). -->
-                      <ContentControl Margin="7,0,0,0"
-                                      VerticalAlignment="Center"
-                                      Content="{Binding Content, Mode=OneWay, Converter={StaticResource EditorOnly}}"
-                                      Focusable="False"
-                                      IsTabStop="False">
-                        <ContentControl.ContentTemplate>
-                          <DataTemplate>
-                            <TextBlock AutomationProperties.Name="Pending edits"
-                                       Foreground="{DynamicResource Brush.Accent}"
-                                       Text="●"
-                                       ToolTip="This hook has edits that are not applied yet."
-                                       Visibility="{Binding HasPendingEdits, Mode=OneWay, Converter={StaticResource BoolToVisibility}, FallbackValue={x:Static Visibility.Collapsed}}" />
-                          </DataTemplate>
-                        </ContentControl.ContentTemplate>
-                      </ContentControl>
-                      <Button AutomationProperties.Name="{Binding Title, Mode=OneWay, StringFormat='Close {0}'}"
-                              Command="{Binding DataContext.CloseTabCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                              CommandParameter="{Binding}"
-                              Content="&#xE711;"
-                              Style="{DynamicResource Style.Button.TabClose}"
-                              ToolTip="Close the tab" />
-                    </StackPanel>
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
-              </Border>
+              <!-- The side panel: the title of the page, and under it the hook list or the browser. -->
+              <DockPanel Grid.Column="0" Background="{DynamicResource Brush.Panel}">
+                <Grid DockPanel.Dock="Top" Margin="12,10,12,0">
+                  <TextBlock Style="{DynamicResource Style.Text.CardTitle}" Text="HOOKS" Visibility="{Binding IsChecked, ElementName=HooksRail, Converter={StaticResource BoolToVisibility}}" />
+                  <TextBlock Style="{DynamicResource Style.Text.CardTitle}" Text="CODE" Visibility="{Binding IsChecked, ElementName=CodeRail, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+                <Grid>
+                  <viewsHooks:HookListView x:Name="HookListPane"
+                                      DataContext="{Binding HookList}"
+                                      OpenCommand="{Binding DataContext.OpenHookCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      ShowCodeCommand="{Binding DataContext.ShowHookCodeCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                      Visibility="{Binding IsChecked, ElementName=HooksRail, Converter={StaticResource BoolToVisibility}}" />
+                  <viewsCode:CodeBrowserView x:Name="CodeBrowserPane"
+                                         DataContext="{Binding CodeBrowser}"
+                                         Visibility="{Binding IsChecked, ElementName=CodeRail, Converter={StaticResource BoolToVisibility}}" />
+                </Grid>
+              </DockPanel>
+              <!-- One line to look at, four pixels to take hold of: it lies over the edges of the two columns beside it. -->
+              <GridSplitter Grid.Column="1"
+                            Panel.ZIndex="1"
+                            Width="4"
+                            MinWidth="0"
+                            Margin="-1,0,-2,0"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Stretch"
+                            AutomationProperties.Name="Resize the side panel"
+                            ResizeBehavior="PreviousAndNext">
+                <GridSplitter.Template>
+                  <ControlTemplate TargetType="GridSplitter">
+                    <Grid Background="Transparent">
+                      <Rectangle x:Name="Line" Width="1" Margin="1,0,0,0" HorizontalAlignment="Left" Fill="{DynamicResource Brush.Border}" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                      <Trigger Property="IsMouseOver" Value="True">
+                        <Setter TargetName="Line" Property="Fill" Value="{DynamicResource Brush.PanelHover}" />
+                      </Trigger>
+                      <Trigger Property="IsKeyboardFocused" Value="True">
+                        <Setter TargetName="Line" Property="Fill" Value="{DynamicResource Brush.Info}" />
+                      </Trigger>
+                    </ControlTemplate.Triggers>
+                  </ControlTemplate>
+                </GridSplitter.Template>
+              </GridSplitter>
 
-              <!-- The editor of the tab in front: the view is chosen by the type of the editor view-model (EditorTabTemplates.xaml). -->
-              <ContentControl Grid.Row="1" Content="{Binding SelectedTab.Content}" ContentTemplateSelector="{StaticResource TabContent}" IsTabStop="False">
-                <ContentControl.Style>
-                  <Style TargetType="ContentControl">
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding SelectedTab}" Value="{x:Null}">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </ContentControl.Style>
-              </ContentControl>
-              <!-- No tab is open: what to do, in the words of the page beside it. -->
-              <StackPanel Grid.Row="1" MaxWidth="380" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel.Style>
-                  <Style TargetType="StackPanel">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding SelectedTab}" Value="{x:Null}">
-                        <Setter Property="Visibility" Value="Visible" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </StackPanel.Style>
-                <TextBlock FontSize="16" FontWeight="SemiBold" Text="Pick something to work on" TextAlignment="Center" TextWrapping="Wrap" />
-                <TextBlock Margin="0,6,0,0" TextAlignment="Center" TextWrapping="Wrap">
-                  <TextBlock.Style>
-                    <Style TargetType="TextBlock">
-                      <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
-                      <Setter Property="Text" Value="Select a hook to open its editor." />
+              <Grid x:Name="TabPane" Grid.Column="2" Background="{DynamicResource Brush.Panel}">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- The tabs: one per open hook, method, type and the project settings, bound to the shell's Tabs and SelectedTab. -->
+                <Border Grid.Row="0">
+                  <Border.Style>
+                    <Style TargetType="Border">
                       <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsChecked, ElementName=CodeRail}" Value="True">
-                          <Setter Property="Text" Value="Open a method or a type to see its code." />
+                        <DataTrigger Binding="{Binding Tabs.Count}" Value="0">
+                          <Setter Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
                       </Style.Triggers>
                     </Style>
-                  </TextBlock.Style>
-                </TextBlock>
-              </StackPanel>
+                  </Border.Style>
+                <ListBox x:Name="TabStrip"
+                         PreviewMouseDown="OnTabStripMouseDown"
+                         PreviewMouseUp="OnTabStripMouseUp"
+                         MouseLeave="OnTabStripMouseLeave"
+                         Height="34"
+                         Padding="0"
+                         Background="{DynamicResource Brush.Strip}"
+                         BorderBrush="{DynamicResource Brush.Border}"
+                         BorderThickness="0,0,0,1"
+                         AutomationProperties.Name="Open tabs"
+                         ItemContainerStyle="{StaticResource TabStyle}"
+                         ItemsSource="{Binding Tabs}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                         SelectedItem="{Binding SelectedTab, Mode=TwoWay}">
+                  <ListBox.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                  </ListBox.ItemsPanel>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock VerticalAlignment="Center" Text="{Binding Title, Mode=OneWay}" />
+                        <!-- The mark of a tab whose editor has edits that are not applied yet (an editor of another kind of content has none). -->
+                        <ContentControl Margin="7,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Content="{Binding Content, Mode=OneWay, Converter={StaticResource EditorOnly}}"
+                                        Focusable="False"
+                                        IsTabStop="False">
+                          <ContentControl.ContentTemplate>
+                            <DataTemplate>
+                              <TextBlock AutomationProperties.Name="Pending edits"
+                                         Foreground="{DynamicResource Brush.Accent}"
+                                         Text="●"
+                                         ToolTip="This hook has edits that are not applied yet."
+                                         Visibility="{Binding HasPendingEdits, Mode=OneWay, Converter={StaticResource BoolToVisibility}, FallbackValue={x:Static Visibility.Collapsed}}" />
+                            </DataTemplate>
+                          </ContentControl.ContentTemplate>
+                        </ContentControl>
+                        <Button AutomationProperties.Name="{Binding Title, Mode=OneWay, StringFormat='Close {0}'}"
+                                Command="{Binding DataContext.CloseTabCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                CommandParameter="{Binding}"
+                                Content="&#xE711;"
+                                Style="{DynamicResource Style.Button.TabClose}"
+                                ToolTip="Close the tab" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                </Border>
+
+                <!-- The editor of the tab in front: the view is chosen by the type of the editor view-model (EditorTabTemplates.xaml). -->
+                <ContentControl Grid.Row="1" Content="{Binding SelectedTab.Content}" ContentTemplateSelector="{StaticResource TabContent}" IsTabStop="False">
+                  <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedTab}" Value="{x:Null}">
+                          <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </ContentControl.Style>
+                </ContentControl>
+                <!-- No tab is open: what to do, in the words of the page beside it. -->
+                <StackPanel Grid.Row="1" MaxWidth="380" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedTab}" Value="{x:Null}">
+                          <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </StackPanel.Style>
+                  <TextBlock FontSize="16" FontWeight="SemiBold" Text="Pick something to work on" TextAlignment="Center" TextWrapping="Wrap" />
+                  <TextBlock Margin="0,6,0,0" TextAlignment="Center" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                        <Setter Property="Text" Value="Select a hook to open its editor." />
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding IsChecked, ElementName=CodeRail}" Value="True">
+                            <Setter Property="Text" Value="Open a method or a type to see its code." />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </StackPanel>
+              </Grid>
             </Grid>
           </Grid>
-        </Grid>
+        </DockPanel>
 
         <!-- The patch drawer (the results of the patch run) and the splitter above it: closed until the drawer opens (the code behind sets the rows). -->
         <GridSplitter x:Name="DrawerSplitter"
@@ -658,7 +705,7 @@
                               Visibility="Collapsed" />
 
         <!--
-          The status bar: what the project has at the left; at the right the last command's error or message, the docs run with its Cancel button, what the last patch run did to the disk
+          The status bar: the status of the project and what it has at the left; at the right the last command's error or message, the docs run with its Cancel button, what the last patch run did to the disk
           and whether Oxide.Core is there. In a narrow window the counts give way first.
         -->
         <Border Grid.Row="4" Background="{DynamicResource Brush.Chrome}" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0">
@@ -747,6 +794,21 @@
                 </TextBlock.ToolTip>
               </TextBlock>
             </DockPanel>
+            <!-- After what is at the right, so that a narrow window cuts it before it cuts those messages. -->
+            <Button x:Name="StatusChip"
+                    DockPanel.Dock="Left"
+                    Margin="-6,0,10,0"
+                    MaxWidth="360"
+                    AutomationProperties.Name="{Binding Status.Text, Mode=OneWay}"
+                    CommandParameter="{x:Static views:PatchDrawerTab.Problems}"
+                    Style="{StaticResource StatusChipStyle}"
+                    ToolTip="{Binding (AutomationProperties.HelpText), RelativeSource={RelativeSource Self}}"
+                    ToolTipService.ShowOnDisabled="True">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Left" Margin="0,0,6,0" VerticalAlignment="Center" FontFamily="{DynamicResource Font.Icons}" FontSize="11" Text="&#xE7C1;" />
+                <TextBlock VerticalAlignment="Center" Text="{Binding Status.Text, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+            </Button>
             <!-- Last, so that it takes what the rest leaves. -->
             <TextBlock x:Name="StatusCounts"
                        VerticalAlignment="Center"
@@ -768,7 +830,7 @@
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
 
-          <!-- The icon of the application, drawn. A click opens the system menu, as on any window. -->
+          <!-- The icon of the application. A click opens the system menu, as on any window. -->
           <Button Grid.Column="0"
                   Margin="4,0,0,0"
                   AutomationProperties.Name="System menu"
@@ -779,12 +841,10 @@
                   Width="32"
                   Height="33"
                   WindowChrome.IsHitTestVisibleInChrome="True">
-            <Viewbox Width="16" Height="16">
-              <Canvas Width="24" Height="24">
-                <Rectangle Canvas.Left="3" Canvas.Top="3" Width="18" Height="18" RadiusX="4" RadiusY="4" Fill="{DynamicResource Brush.Accent}" />
-                <Path Data="M8,12 H16 M12,8 V16" Stroke="{DynamicResource Brush.OnAccent}" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
-              </Canvas>
-            </Viewbox>
+            <Image Width="16"
+                   Height="16"
+                   RenderOptions.BitmapScalingMode="HighQuality"
+                   Source="/Oxide.Patcher.Desktop;component/Assets/logo.ico" />
           </Button>
 
           <TextBlock Grid.Column="1"

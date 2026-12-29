@@ -2,15 +2,19 @@ using System.Collections.Immutable;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Oxide.Patcher.App;
 using Oxide.Patcher.App.Editing;
 using Oxide.Patcher.App.Models.Services;
+using Oxide.Patcher.App.Services;
 using Oxide.Patcher.App.Services.Platform;
 using Oxide.Patcher.App.ViewModels.Shell;
 using Oxide.Patcher.Desktop.Services;
 using Oxide.Patcher.Models;
+using Oxide.Patcher.Patching.Models;
 using Oxide.Patcher.Serialization.Projects;
+using Oxide.Patcher.Verification.Models;
 
 namespace Oxide.Patcher.Desktop.Tests.Support;
 
@@ -72,6 +76,27 @@ internal sealed class FakeDialogService : IDialogService
     public ValueTask ShowDetailsAsync(string title, string message, IReadOnlyList<string> details) => ValueTask.CompletedTask;
 
     public ValueTask<bool> ConfirmDetailsAsync(string title, string message, IReadOnlyList<string> details, string accept, string cancel) => ValueTask.FromResult(ConfirmAnswer);
+}
+
+/// <summary>
+/// An <see cref="IUpdateCheckService"/> that finds nothing, unless it is given assemblies whose game files have changed. Nothing is read.
+/// </summary>
+internal sealed class FakeUpdateCheck(params string[] changed) : IUpdateCheckService
+{
+    public Task<UpdateCheckResult> CheckAsync(UpdateCheckRequest request, IProgress<PatchProgress>? progress, CancellationToken ct) =>
+        Task.FromResult(new UpdateCheckResult(new ReviewReport([], [.. changed], []), [], []));
+}
+
+/// <summary>
+/// An <see cref="IOriginalsRefresher"/> that writes nothing and does not return until <see cref="Release"/> is called.
+/// </summary>
+internal sealed class HeldOriginalsRefresher : IOriginalsRefresher
+{
+    private readonly TaskCompletionSource<ImmutableArray<RefreshedOriginal>> _held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void Release() => _held.TrySetResult([]);
+
+    public Task<ImmutableArray<RefreshedOriginal>> RefreshAsync(string gameFolder, ImmutableArray<string> assemblies, CancellationToken ct) => _held.Task;
 }
 
 /// <summary>
@@ -154,6 +179,7 @@ internal static class TestApp
         services.AddSingleton<IAppLifetime>(lifetime ?? new FakeAppLifetime());
         services.AddSingleton<IActiveWindowProvider>(new NoActiveWindow());
         configure?.Invoke(services);
+        services.TryAddSingleton<IUpdateCheckService>(new FakeUpdateCheck());
         services.AddPatcherApp();
         services.AddDesktopShell(Dispatcher.CurrentDispatcher);
 

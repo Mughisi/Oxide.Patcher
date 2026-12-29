@@ -572,7 +572,8 @@ public sealed class LayerListViewModelTests : IDisposable
         var list = ListOf(shell);
         var hooks = shell.HookList;
         hooks.SelectedLayer = hooks.LayerChoices[2];
-        string[] Shown() => [.. hooks.Items.Select(static row => row.Name)];
+        // The hooks the filter matches, without the rows that are shown only for their chain.
+        string[] Shown() => [.. hooks.Items.Where(static row => !row.IsFilteredOut).Select(static row => row.Name)];
         Assert.Equal(["B"], Shown());
 
         list.MoveUpCommand.Execute(Row(list, "custom.opj"));

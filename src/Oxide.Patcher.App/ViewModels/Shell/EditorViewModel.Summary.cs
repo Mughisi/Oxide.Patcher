@@ -77,7 +77,11 @@ public sealed partial class EditorViewModel
         SelectedTab = tab;
     }
 
-    partial void OnSelectedTabChanged(EditorTab? value) => OnPropertyChanged(nameof(Breadcrumb));
+    partial void OnSelectedTabChanged(EditorTab? value)
+    {
+        OnPropertyChanged(nameof(Breadcrumb));
+        OnPropertyChanged(nameof(ReviewBanner));
+    }
 
     private static string[] Crumbs(string assembly, string typeName, string? method = null)
     {
@@ -93,6 +97,7 @@ public sealed partial class EditorViewModel
         OnPropertyChanged(nameof(Breadcrumb));
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(ProjectCounts));
+        OnPropertyChanged(nameof(ReviewBanner));
     }
 
     private void RaiseRunSummary(PropertyChangedEventArgs e)

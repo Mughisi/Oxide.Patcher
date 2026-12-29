@@ -113,6 +113,8 @@ public sealed class LoadLossTests : IDisposable
     [Fact]
     public async Task A_save_that_failed_after_the_answer_asks_again()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to replace a read-only file.");
+
         var session = await OpenWithSkippedHookAsync(SkippedAndToAlign());
         var flow = new ProjectSaveFlow(session, _dialogs, _picker);
         File.SetAttributes(PathOf("rust.opj"), FileAttributes.ReadOnly);

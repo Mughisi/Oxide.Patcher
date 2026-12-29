@@ -19,6 +19,7 @@ using Oxide.Patcher.Desktop.Views.Patching;
 using Oxide.Patcher.Diagnostics;
 using Oxide.Patcher.Models;
 using Oxide.Patcher.Patching.Models;
+using Oxide.Patcher.Verification.Models;
 using Xunit;
 
 namespace Oxide.Patcher.Desktop.Tests;
@@ -1142,6 +1143,39 @@ public class RenderTests
             WindowHelpers.Click(WindowHelpers.Descendants<Button>(rig.Window).Single(static button => System.Windows.Automation.AutomationProperties.GetName(button) == "Replace this instruction" && button.IsVisible));
             await StaRunner.WaitUntilAsync(() => replacer.ReplaceQuestion is not null, timeout);
             await TakeAsync("replace-question");
+        });
+    }
+
+    [Fact]
+    public void The_game_update_review_renders_its_list_and_the_selected_hook()
+    {
+        StaRunner.RunAsync(async () =>
+        {
+            var checks = new FoundHooksCheck("OnPlayerHurt", "OnEntitySpawned")
+            {
+                OtherItems = [new FlaggedItem(FlaggedItemKinds.Modifier, "BasePlayer::health", EditorProjects.Main, FlagKind.MethodRemoved, "The field is gone.")],
+            };
+            using var rig = await EditorRig.ShowAsync(checks: checks, reviewCode: new FixedReviewCode());
+            rig.Window.Width = 1280;
+            rig.Window.Height = 800;
+            await rig.ViewModel.StartupCheck;
+            rig.ViewModel.OpenUpdateReviewCommand.Execute(null);
+            await StaRunner.WaitUntilAsync(() => rig.ViewModel.Review.Code is not null);
+            await rig.SettleAsync();
+
+            Assert.True(new FileInfo(Render(rig.Window, "editor-update-review")).Length > 5000);
+
+            // At the narrowest the window goes, the list is above the detail.
+            rig.Window.Width = rig.Window.MinWidth;
+            await rig.SettleAsync();
+
+            Assert.True(new FileInfo(Render(rig.Window, "editor-update-review-narrow")).Length > 5000);
+
+            // And as low as it goes, the page scrolls.
+            rig.Window.Height = rig.Window.MinHeight;
+            await rig.SettleAsync();
+
+            Assert.True(new FileInfo(Render(rig.Window, "editor-update-review-narrow-short")).Length > 5000);
         });
     }
 

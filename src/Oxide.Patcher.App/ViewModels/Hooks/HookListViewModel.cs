@@ -12,7 +12,8 @@ namespace Oxide.Patcher.App.ViewModels.Hooks;
 
 /// <summary>
 /// The hook list of an open project: one <see cref="HookListItemViewModel"/> per hook of <see cref="ProjectSession.Listing"/> (disabled hooks included), in its order,
-/// filtered into <see cref="Items"/> by layer file, search text, kind and failure.
+/// filtered into <see cref="Items"/> by layer file, search text, kind and failure. A chain (the hooks of one method under one category) stays whole while any of its hooks
+/// matches, so that it nests the same with and without a filter; the hooks that do not match are marked <see cref="HookListItemViewModel.IsFilteredOut"/>.
 /// <para>
 /// It follows the project, keeping the row (and the selection) of a hook that is still there. The list is flat: the view groups it, and <see cref="Groups"/> keeps which
 /// groups are collapsed.
@@ -58,7 +59,7 @@ public sealed partial class HookListViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// The rows that match the filter, in project order. The collection is created once and updated in place, so a binding to it keeps working.
+    /// The rows that match the filter and the rest of their chains, in project order. The collection is created once and updated in place, so a binding to it keeps working.
     /// </summary>
     public ObservableCollection<HookListItemViewModel> Items { get; } = [];
 
@@ -118,7 +119,7 @@ public sealed partial class HookListViewModel : ObservableObject, IDisposable
     public partial bool FailedOnly { get; set; }
 
     /// <summary>
-    /// How many rows <see cref="Items"/> has.
+    /// How many hooks match the filter; the rows of <see cref="Items"/> shown only for their chain are not counted.
     /// </summary>
     [ObservableProperty]
     public partial int VisibleCount { get; private set; }
@@ -177,7 +178,8 @@ public sealed partial class HookListViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(row);
 
-        if (_selectedLayer.LayerIndex is { } layer && !IsIn(row, layer, IdsOf(layer)))
+        // A row that is on screen, matching or shown for its chain, leaves the filter as it is.
+        if (_selectedLayer.LayerIndex is not null && !Items.Contains(row))
         {
             SelectedLayer = _layerChoices[0];
         }
@@ -453,14 +455,22 @@ public sealed partial class HookListViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Makes <see cref="Items"/> the rows that match, in project order, with one collection change per row that has to appear or disappear
+    /// Makes <see cref="Items"/> the rows that match and the rest of their chains, in project order, with one collection change per row that has to appear or disappear
     /// (nothing when nothing does). <see cref="Items"/> is always a subsequence of the rows, so one walk is enough.
     /// </summary>
     private void SyncItems()
     {
         var layer = _selectedLayer.LayerIndex;
         var ids = layer is { } index ? IdsOf(index) : null;
-        var shown = _rows.Where(row => (ids is null || IsIn(row, layer!.Value, ids)) && Matches(row)).ToList();
+        var matched = _rows.Where(row => (ids is null || IsIn(row, layer!.Value, ids)) && Matches(row)).ToHashSet();
+        var chains = matched.Select(static row => (row.Chain, row.CategoryKey)).ToHashSet();
+        var shown = _rows.Where(row => chains.Contains((row.Chain, row.CategoryKey))).ToList();
+        foreach (var row in _rows)
+        {
+            row.IsFilteredOut = !matched.Contains(row);
+        }
+
+        Groups.SetCounts(Count(matched));
 
         // Before the rows go in, so that they are sorted once.
         Place(shown);
@@ -493,7 +503,20 @@ public sealed partial class HookListViewModel : ObservableObject, IDisposable
             }
         }
 
-        VisibleCount = Items.Count;
+        VisibleCount = matched.Count;
+    }
+
+    // How many of the rows each file group and each category group has.
+    private static Dictionary<string, int> Count(HashSet<HookListItemViewModel> rows)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            counts[row.FileKey] = counts.GetValueOrDefault(row.FileKey) + 1;
+            counts[row.CategoryKey] = counts.GetValueOrDefault(row.CategoryKey) + 1;
+        }
+
+        return counts;
     }
 
     private bool Matches(HookListItemViewModel row)

@@ -151,14 +151,17 @@ public class HookListGroupingTests
             Assert.Equal("3 hooks on this method, applied in this order: OnZulu, OnZulu [alpha], OnZulu [bravo]", count.ToolTip);
             Assert.Null(Visible(Container(rig, alone), "ChainCount"));
 
-            // Without the first one shown, the next stands on its own and shows the count.
+            // A filter that matches only a later one keeps the chain as it was, with the others faded.
             rig.ViewModel.HookList.SearchText = "alpha";
             await rig.SettleAsync();
-            Assert.Null(Visible(Container(rig, second), "Elbow"));
-            Assert.NotNull(Visible(Container(rig, second), "ChainCount"));
+            Assert.NotNull(Visible(Container(rig, second), "Elbow"));
+            Assert.NotNull(Visible(Container(rig, first), "ChainCount"));
+            Assert.Equal(0.4, Visible(Container(rig, first), "Label")!.Opacity);
+            Assert.Equal(0.4, Visible(Container(rig, first), "Badge")!.Opacity);
+            Assert.Equal(1, Visible(Container(rig, second), "Label")!.Opacity);
             rig.ViewModel.HookList.SearchText = string.Empty;
             await rig.SettleAsync();
-            Assert.NotNull(Visible(Container(rig, second), "Elbow"));
+            Assert.Equal(1, Visible(Container(rig, first), "Label")!.Opacity);
             tops = [.. new[] { alone, first, second, third }.Select(name => Top(rig, name))];
             Assert.Equal(tops.Order(), tops);
         });
@@ -236,10 +239,15 @@ public class HookListGroupingTests
             AssertHangsUnder(rig, "Bb", "Bb [2]");
             AssertHangsUnder(rig, "Cc", "Cc [2]", "Cc [3]");
 
-            // With the middle one filtered out, the last one comes right under the first; showing it again puts the line back.
+            // A filter that does not match the middle one leaves it in place, faded, so the lines are as before.
             rig.ViewModel.HookList.KindFilter = HookKindFilter.Simple;
             await rig.SettleAsync();
-            AssertHangsUnder(rig, "Cc", "Cc [3]");
+            AssertHangsUnder(rig, "Cc", "Cc [2]", "Cc [3]");
+            Assert.Equal(0.4, Visible(Container(rig, "Cc [2]"), "Label")!.Opacity);
+
+            // The line of a faded row is as strong as that of any other.
+            Assert.Equal(1, Visible(Container(rig, "Cc [2]"), "Row")!.Opacity);
+            Assert.Equal(ElbowOf(rig, "Cc [3]").Opacity, ElbowOf(rig, "Cc [2]").Opacity);
 
             rig.ViewModel.HookList.KindFilter = HookKindFilter.All;
             await rig.SettleAsync();
@@ -536,6 +544,8 @@ public class HookListGroupingTests
             await rig.SettleAsync();
             menu.IsOpen = false;
 
+            // The rows are made once the groups have opened, which takes longer on a slow machine.
+            await StaRunner.WaitUntilAsync(() => RealisedRows(rig).Count == 7);
             Assert.Equal(7, RealisedRows(rig).Count);
             Assert.All(Expanders(rig), static expander => Assert.True(expander.IsExpanded));
         });

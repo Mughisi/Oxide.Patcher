@@ -14,6 +14,7 @@ namespace Oxide.Patcher.App.Editing;
 /// <para>
 /// The hook edited is the occurrence of the <see cref="HookId"/> in the last layer that has it; in a <see cref="Layer.ReadOnly"/> layer this throws <see cref="InvalidOperationException"/>.
 /// An edit that changes nothing returns the same <see cref="Project"/> instance.
+/// An edit that changes the method, the injection index, what the index counts or how many instructions the hook covers clears <see cref="HookDefinition.ContextFingerprint"/>.
 /// </para>
 /// </summary>
 public static class HookEdits
@@ -650,10 +651,33 @@ public static class HookEdits
             return project;
         }
 
+        if (IsMoved(current, updated))
+        {
+            updated = updated with { ContextFingerprint = null };
+        }
+
         var manifests = layer.Manifests.SetItem(manifestIndex, manifest with { Hooks = manifest.Hooks.SetItem(hookIndex, updated) });
 
         return project with { Layers = project.Layers.SetItem(layerIndex, layer with { Manifests = manifests }) };
     }
+
+    // Whether the two versions of a hook are injected at different places or cover different instructions, so that the context of one does not fit the other.
+    private static bool IsMoved(HookDefinition current, HookDefinition updated)
+    {
+        return !SameAssembly(current, updated)
+            || !string.Equals(current.TypeName, updated.TypeName, StringComparison.Ordinal)
+            || !Equals(current.Signature, updated.Signature)
+            || PlaceOf(current) != PlaceOf(updated);
+    }
+
+    // The injection point and how many instructions it covers, as Core counts them: what a Modify hook removes and at least one, else one. Null for a hook without an injection index.
+    internal static (int Index, IndexBase Base, int Covered)? PlaceOf(HookDefinition hook) => hook switch
+    {
+        SimpleHook simple => (simple.InjectionIndex, simple.IndexBase, 1),
+        ModifyHook modify => (modify.InjectionIndex, modify.IndexBase, Math.Max(1, modify.RemoveCount)),
+        InitOxideHook initialize => (initialize.InjectionIndex, initialize.IndexBase, 1),
+        _ => null,
+    };
 
     private static Layer WritableLayer(Project project, int layerIndex, HookId id)
     {

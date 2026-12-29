@@ -13,6 +13,7 @@ public sealed class HookGroupState
 {
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HookGroupEntry> _entries = new(StringComparer.Ordinal);
+    private Dictionary<string, int> _counts = new(StringComparer.Ordinal);
     private bool _forceExpanded;
 
     /// <summary>
@@ -115,6 +116,27 @@ public sealed class HookGroupState
 
         return entry;
     }
+
+    /// <summary>
+    /// Takes how many hooks of each group match the filter of the list; a group that is not named has none.
+    /// </summary>
+    internal void SetCounts(Dictionary<string, int> counts)
+    {
+        var previous = _counts;
+        _counts = counts;
+        foreach (var (key, entry) in _entries)
+        {
+            if (previous.GetValueOrDefault(key) != counts.GetValueOrDefault(key))
+            {
+                entry.RefreshCount();
+            }
+        }
+    }
+
+    /// <summary>
+    /// How many hooks of a group match the filter of the list.
+    /// </summary>
+    internal int CountOf(string key) => _counts.GetValueOrDefault(key);
 
     private void Set(string key, bool collapsed)
     {

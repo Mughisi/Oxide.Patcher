@@ -101,6 +101,12 @@ public sealed class ProjectSession
     public string DisplayName => string.IsNullOrWhiteSpace(_current.Name) ? Path.GetFileNameWithoutExtension(_filePath) : _current.Name;
 
     /// <summary>
+    /// The context fingerprints waiting to be written: a save gives each hook that has none the one held for its place (<see cref="HookContexts.Apply(Project)"/>).
+    /// Recording one changes nothing of the project: it does not make the session dirty.
+    /// </summary>
+    public HookContexts Contexts { get; } = new();
+
+    /// <summary>
     /// The current project.
     /// </summary>
     public Project Project => _current;
@@ -507,6 +513,10 @@ public sealed class ProjectSession
     /// <summary>
     /// Saves the project to <see cref="FilePath"/> and every editable layer to the file it was loaded from. The state at the time of the call is what is
     /// written and what counts as saved, so an edit made while the save runs keeps the session dirty. Raises <see cref="Changed"/> with <see cref="SessionChangeKind.Saved"/>.
+    /// <para>
+    /// The <see cref="Contexts"/> held at the time of the call are written with it. <see cref="Project"/> and the states of the undo history get them too: no undo step is added,
+    /// and undoing and redoing still compare with what was written.
+    /// </para>
     /// </summary>
     /// <param name="ct">Cancels the save before it starts to write (a save part-way is not rolled back, see Core's <c>ProjectFile.SaveAsync</c>).</param>
     /// <exception cref="InvalidOperationException">The session was opened from a bare <c>.opj</c> (use <see cref="SaveAsAsync(string, bool, CancellationToken)"/>).</exception>
@@ -764,6 +774,73 @@ public sealed class ProjectSession
         Raise(description, SessionChangeKind.Edit);
     }
 
+    // Gives every state of the session what a save has written of the contexts, so that a state differs from the saved one only by what was edited. A state gets them in the
+    // layers whose file was written; the other files do not have them. Hooks, layers and projects that states share stay shared.
+    private void KeepContexts(HookContexts contexts, Dictionary<HookDefinition, HookDefinition> filled, Project before, Project snapshot, ImmutableArray<LayerFile> files)
+    {
+        var written = new HashSet<LayerFile>();
+        var layers = new Dictionary<Layer, Layer>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < files.Length; i++)
+        {
+            layers[before.Layers[i]] = snapshot.Layers[i];
+            if (!snapshot.Layers[i].ReadOnly)
+            {
+                _ = written.Add(files[i]);
+            }
+        }
+
+        var states = new Dictionary<Project, Project>(ReferenceEqualityComparer.Instance) { [before] = snapshot };
+
+        Project Keep(Project state, ImmutableArray<LayerFile> of)
+        {
+            if (states.TryGetValue(state, out var kept))
+            {
+                return kept;
+            }
+
+            ImmutableArray<Layer>.Builder? result = null;
+            for (var i = 0; i < state.Layers.Length; i++)
+            {
+                if (!written.Contains(of[i]))
+                {
+                    continue;
+                }
+
+                var held = state.Layers[i];
+                if (!layers.TryGetValue(held, out var layer))
+                {
+                    layers[held] = layer = contexts.Apply(held, filled);
+                }
+
+                if (!ReferenceEquals(layer, held))
+                {
+                    result ??= state.Layers.ToBuilder();
+                    result[i] = layer;
+                }
+            }
+
+            return states[state] = result is null ? state : state with { Layers = result.DrainToImmutable() };
+        }
+
+        HistoryEntry KeepEntry(HistoryEntry entry) => entry with { Before = Keep(entry.Before, entry.FilesBefore), After = Keep(entry.After, entry.FilesAfter) };
+
+        for (var i = 0; i < _undo.Count; i++)
+        {
+            _undo[i] = KeepEntry(_undo[i]);
+        }
+
+        for (var i = 0; i < _redo.Count; i++)
+        {
+            _redo[i] = KeepEntry(_redo[i]);
+        }
+
+        var current = Keep(_current, _files);
+        if (!ReferenceEquals(current, _current))
+        {
+            SetCurrent(current, _files);
+        }
+    }
+
     private bool IsOpenedOpj(string full) => _protectedOpjPath is not null && string.Equals(full, _protectedOpjPath, _pathComparison);
 
     private static bool IsLayerPath(string path) => path.EndsWith(".opj", StringComparison.OrdinalIgnoreCase);
@@ -803,7 +880,10 @@ public sealed class ProjectSession
     private async ValueTask WriteAsync(string projectPath, bool overwriteExistingLayerFiles, CancellationToken ct)
     {
         // Everything that reads session state happens before the first await: the snapshot is what gets written and what counts as saved.
-        var snapshot = _current;
+        var before = _current;
+        var contexts = Contexts.Copy();
+        var filled = new Dictionary<HookDefinition, HookDefinition>(ReferenceEqualityComparer.Instance);
+        var snapshot = contexts.Apply(before, filled);
         var files = _files;
         var document = _document with { Project = snapshot, LayerPaths = [.. files.Select(static file => file.Path)] };
         var oldDirectory = CurrentProjectDirectory();
@@ -859,6 +939,7 @@ public sealed class ProjectSession
         _document = document with { Project = null, LayerPaths = [], UnresolvedEntries = unresolved, SourcePath = Path.GetFullPath(projectPath) };
         _filePath = projectPath;
         _openedAsLayerOnly = false;
+        KeepContexts(contexts, filled, before, snapshot, files);
         _saved = snapshot;
         _savedFiles = files;
         _dirty = null;

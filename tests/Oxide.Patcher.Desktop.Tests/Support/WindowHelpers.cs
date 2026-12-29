@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -14,6 +15,44 @@ namespace Oxide.Patcher.Desktop.Tests.Support;
 /// </summary>
 internal static class WindowHelpers
 {
+    private const int _getMinMaxInfo = 0x0024;
+    private const uint _resizeOnly = 0x0002 | 0x0004 | 0x0010;
+
+    // Wider and higher than any size a test asks for, in pixels.
+    private const int _largestWidth = 8000;
+    private const int _largestHeight = 8000;
+
+    // Held here because Windows keeps only the pointer to it.
+    private static readonly SubclassProc _anySize = LiftSizeLimit;
+
+    private delegate IntPtr SubclassProc(IntPtr window, int message, IntPtr wParam, IntPtr lParam, IntPtr id, IntPtr data);
+
+    /// <summary>
+    /// Lets <paramref name="window"/> have the size a test asks for when the screen is smaller than that, as the screen of a build server is. Call it before the window
+    /// is shown.
+    /// </summary>
+    public static void AllowAnySize(Window window)
+    {
+        var width = window.Width;
+        var height = window.Height;
+
+        window.SourceInitialized += (_, _) =>
+        {
+            var handle = new WindowInteropHelper(window).Handle;
+            if (!SetWindowSubclass(handle, _anySize, IntPtr.Zero, IntPtr.Zero))
+            {
+                throw new InvalidOperationException("The size limit of the window could not be lifted.");
+            }
+
+            // The window was created under the limit of the screen, so its size is given to it once more.
+            if (double.IsFinite(width) && double.IsFinite(height))
+            {
+                var dpi = VisualTreeHelper.GetDpi(window);
+                SetWindowPos(handle, IntPtr.Zero, 0, 0, (int)Math.Round(width * dpi.DpiScaleX), (int)Math.Round(height * dpi.DpiScaleY), _resizeOnly);
+            }
+        };
+    }
+
     /// <summary>
     /// The one visible window of type <typeparamref name="T"/> of the current process; null when there is none.
     /// </summary>
@@ -108,4 +147,45 @@ internal static class WindowHelpers
     /// </summary>
     public static void Click(Button button) =>
         ((IInvokeProvider)new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke)).Invoke();
+
+    // Windows limits a resizable window to about the size of the screen; the limit is raised before WPF reads it, so that its layout uses the raised one too.
+    private static IntPtr LiftSizeLimit(IntPtr window, int message, IntPtr wParam, IntPtr lParam, IntPtr id, IntPtr data)
+    {
+        if (message == _getMinMaxInfo)
+        {
+            var limits = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+            limits.MaxTrackWidth = _largestWidth;
+            limits.MaxTrackHeight = _largestHeight;
+            Marshal.StructureToPtr(limits, lParam, false);
+        }
+
+        return DefSubclassProc(window, message, wParam, lParam);
+    }
+
+    [DllImport("comctl32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool SetWindowSubclass(IntPtr window, SubclassProc procedure, IntPtr id, IntPtr data);
+
+    [DllImport("comctl32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr DefSubclassProc(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public int ReservedX;
+        public int ReservedY;
+        public int MaxWidth;
+        public int MaxHeight;
+        public int MaxLeft;
+        public int MaxTop;
+        public int MinTrackWidth;
+        public int MinTrackHeight;
+        public int MaxTrackWidth;
+        public int MaxTrackHeight;
+    }
 }

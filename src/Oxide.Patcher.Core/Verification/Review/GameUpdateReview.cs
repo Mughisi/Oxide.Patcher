@@ -303,11 +303,16 @@ public sealed class GameUpdateReview
             int? applyAt;
             if (string.Equals(hook.MsilHash, replay.Hash, StringComparison.Ordinal) && !hook.Flagged)
             {
-                (status, reason, applyAt) = (ReviewStatus.Unchanged, "The method body still has the stored hash.", stored);
+                (status, reason, applyAt) = replay.Misfit(hook) is { } misfit
+                    ? (ReviewStatus.CannotApply, $"The method body has the stored hash, but the hook is outside it at index {stored}: {misfit} A person picks the new index.", (int?)null)
+                    : (ReviewStatus.Unchanged, "The method body still has the stored hash.", stored);
             }
             else if (fingerprint is null)
             {
-                (status, reason, applyAt) = (ReviewStatus.NoFingerprint, "The method body changed and the hook has no context fingerprint to look for; a person picks the new index.", null);
+                var why = string.Equals(hook.MsilHash, replay.Hash, StringComparison.Ordinal)
+                    ? "The hook is flagged and has no context fingerprint to look for, although the method body has the stored hash; a person keeps the index or picks another."
+                    : "The method body changed and the hook has no context fingerprint to look for; a person picks the new index.";
+                (status, reason, applyAt) = (ReviewStatus.NoFingerprint, why, null);
             }
             else
             {
@@ -334,13 +339,39 @@ public sealed class GameUpdateReview
                 newFingerprint = ContextFingerprint.ComputeDistinct(body, at, anchorLength);
             }
 
-            var notApplied = applyAt is not { } index || replay.Apply(HookAnchors.WithIndex(hook, index)) is not null;
+            // Before the hook is applied: each index is tried in the body the hook would be applied to.
+            ImmutableArray<IndexMisfit> misfits = status == ReviewStatus.Unchanged ? [] : Misfits(hook, replay, [stored, .. proposals.Select(static p => p.InjectionIndex)]);
+
+            var notApplied = true;
+            if (applyAt is { } index)
+            {
+                notApplied = replay.Apply(HookAnchors.WithIndex(hook, index)) is not null;
+            }
+            else
+            {
+                replay.LeaveOut();
+            }
+
             if (notApplied || !IsResolved(status))
             {
                 unresolved.Add((hook.Name, applyAt ?? stored));
             }
 
-            return Review(hook, status, reason, proposals, [], replay.Hash, newFingerprint);
+            return Review(hook, status, reason, proposals, [], replay.Hash, newFingerprint) with { Misfits = misfits };
+        }
+
+        private static ImmutableArray<IndexMisfit> Misfits(HookDefinition hook, MethodReplay replay, ImmutableArray<int> indexes)
+        {
+            var misfits = ImmutableArray.CreateBuilder<IndexMisfit>();
+            foreach (var index in indexes.Distinct())
+            {
+                if (replay.Misfit(HookAnchors.WithIndex(hook, index)) is { } problem)
+                {
+                    misfits.Add(new IndexMisfit(index, problem));
+                }
+            }
+
+            return misfits.ToImmutable();
         }
 
         private string? StoredFingerprint(HookDefinition hook)

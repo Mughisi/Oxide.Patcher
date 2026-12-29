@@ -44,6 +44,9 @@ public sealed partial class PatchRunViewModel : ObservableObject, IDisposable
     private const string _logNotCopied = "The log could not be copied.";
     private const string _starting = GameFolderLock.StartingStage;
     private const string _waitingForAnswer = "Waiting for your answer...";
+    private const string _checkingStage = "Checking for a game update...";
+    private const string _folderChanged = "The game folder of the project changed while it was being checked. Run the patch again.";
+    private const string _outOfPlaceDeclined = "Nothing was written: you chose not to patch hooks at their old positions";
     private const string _waitingForWrite = "Waiting for the previous patch to finish writing...";
 
     // How long the lines a run reports are collected before the log shows them: the engine reports hundreds a second.
@@ -161,6 +164,18 @@ public sealed partial class PatchRunViewModel : ObservableObject, IDisposable
     /// What cannot be applied because the value is invalid is not part of the run. Returns false when the run must not start at all (the shell cannot take the typed text now and says so itself).
     /// </summary>
     internal Func<bool>? BeforeRun { get; set; }
+
+    /// <summary>
+    /// Awaited before the engine reads the project: the shell checks the project against the game files there, which can flag hooks, and the run takes the project as
+    /// it is afterwards. Its result is false when no check gave a result the run can go by. The token is that of the run; cancelling it ends the wait.
+    /// </summary>
+    internal Func<CancellationToken, Task<bool>>? CheckBeforeRun { get; set; }
+
+    /// <summary>
+    /// What to ask before a run writes the hooks of that project, because some of them may be out of place; null when there is nothing to ask. It gets the result of
+    /// <see cref="CheckBeforeRun"/>.
+    /// </summary>
+    internal Func<ResolvedProject, bool, string?>? UnverifiedHooksQuestion { get; set; }
 
     /// <summary>
     /// Raised when the user asks to see a hook of the results (<see cref="GoToHookCommand"/>); the shell opens its tab.
@@ -423,10 +438,12 @@ public sealed partial class PatchRunViewModel : ObservableObject, IDisposable
             return null;
         }
 
-        var core = string.IsNullOrWhiteSpace(project.OxideCorePath) ? _defaultOxideCore : project.OxideCorePath.Trim();
-
-        return _probe.FileExists(Path.Combine(folder, core)) ? null : _oxideCoreReason;
+        return _probe.FileExists(OxideCoreFile(project, folder)) ? null : _oxideCoreReason;
     }
+
+    // Where a run looks for Oxide.Core.
+    internal static string OxideCoreFile(Project project, string folder) =>
+        Path.Combine(folder, string.IsNullOrWhiteSpace(project.OxideCorePath) ? _defaultOxideCore : project.OxideCorePath.Trim());
 
     private bool CanRun() => DisabledReason is null;
 
@@ -474,6 +491,7 @@ public sealed partial class PatchRunViewModel : ObservableObject, IDisposable
         }
 
         // Everything the run needs is taken now, before the first await: the merged project, its folders and whether to verify. The folder the question names is the folder written.
+        // The check for a game update can change the project, so the run takes it again after that.
         var resolved = _session.Resolved;
         var project = resolved.Project;
 
@@ -521,7 +539,59 @@ public sealed partial class PatchRunViewModel : ObservableObject, IDisposable
             TakeOverFrom(previousWrite);
         }
 
-        if (!run.Token.IsCancellationRequested && !_disposed)
+        var declined = false;
+        if (IsLive(run) && CheckBeforeRun is { } check)
+        {
+            try
+            {
+                var checking = check(run.Token);
+                if (!checking.IsCompleted)
+                {
+                    Stage = _checkingStage;
+                }
+
+                var isChecked = await checking;
+                if (IsLive(run))
+                {
+                    Stage = _starting;
+
+                    // The check can have flagged hooks, and the project can have been edited meanwhile: the run takes it as it is now.
+                    resolved = _session.Resolved;
+                    project = resolved.Project;
+                    var folder = _session.ResolveFolder(project.TargetDirectory);
+                    if (folder.Length == 0 || !GameFolderLock.IsSameFolder(request.GameFolder, folder))
+                    {
+                        failure = _folderChanged;
+                    }
+                    else
+                    {
+                        verify = mode == PatchWriteMode.DryRun || project.VerifyWhenPatching;
+                        request = new PatchRunRequest(resolved, request.GameFolder, null, verify, mode);
+                        if (mode == PatchWriteMode.InPlace && UnverifiedHooksQuestion?.Invoke(resolved, isChecked) is { } question)
+                        {
+                            Stage = _waitingForAnswer;
+                            declined = !await _dialogs.ConfirmAsync("Hooks may be out of place", question, "Patch anyway", "Cancel", ConfirmDefault.Cancel);
+                            if (!declined && IsLive(run))
+                            {
+                                Stage = _starting;
+                            }
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (run.Token.IsCancellationRequested)
+            {
+                // Cancelled while it waited: nothing was run.
+            }
+#pragma warning disable CA1031 // A check that throws ends the run with a message, as a runner that throws does: the command must not take the application down.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                failure = OneLine(ex.Message);
+            }
+        }
+
+        if (!declined && failure is null && !run.Token.IsCancellationRequested && !_disposed)
         {
             try
             {
@@ -587,6 +657,17 @@ public sealed partial class PatchRunViewModel : ObservableObject, IDisposable
 
             // The rows of a cancelled run are dropped, and so is its report; the log keeps the lines of what the engine did report.
             SetLog(kinds => PatchLogBuilder.BuildStopped(mode, project.Name, startedAt, request.Verify, headline, ResultSummary, written, earlier?.Text, kinds: kinds, hooks: run.Log.Hooks));
+            AddToSummary(earlier?.Text);
+            Stage = string.Empty;
+            State = PatchRunState.Cancelled;
+
+            return;
+        }
+
+        if (declined)
+        {
+            ResultSummary = _outOfPlaceDeclined;
+            SetLog(kinds => PatchLogBuilder.BuildStopped(mode, project.Name, startedAt, request.Verify, ResultSummary, string.Empty, [], earlier?.Text, kinds: kinds, hooks: run.Log.Hooks));
             AddToSummary(earlier?.Text);
             Stage = string.Empty;
             State = PatchRunState.Cancelled;
@@ -710,7 +791,7 @@ public sealed partial class PatchRunViewModel : ObservableObject, IDisposable
 
             Stage = _waitingForAnswer;
             var suspects = result.Report.StaleOriginals;
-            var accepted = await _dialogs.ConfirmAsync("The game may have been updated", StaleQuestion(suspects, request.GameFolder), "Patch anyway", "Cancel", ConfirmDefault.Cancel);
+            var accepted = await _dialogs.ConfirmAsync("The game may have been updated", StaleQuestion(suspects), "Patch anyway", "Cancel", ConfirmDefault.Cancel);
             if (!accepted || !IsLive(run))
             {
                 return result;
@@ -725,7 +806,7 @@ public sealed partial class PatchRunViewModel : ObservableObject, IDisposable
 
     private bool IsLive(Run run) => !_disposed && ReferenceEquals(_active, run) && !run.Token.IsCancellationRequested;
 
-    private static string StaleQuestion(ImmutableArray<StaleOriginal> suspects, string folder)
+    private static string StaleQuestion(ImmutableArray<StaleOriginal> suspects)
     {
         var one = suspects.Length == 1;
         var files = string.Join(", ", suspects.Select(static s => s.AssemblyName));
@@ -733,7 +814,7 @@ public sealed partial class PatchRunViewModel : ObservableObject, IDisposable
 
         return $"{files} {(one ? "has" : "have")} no Oxide calls and {(one ? "differs" : "differ")} from {originals}, the {(one ? "copy" : "copies")} this patch starts from. {(one ? "It" : "They")} may be a newer game build.\n\n"
             + $"Patching replaces {(one ? "it with a patched copy" : "them with patched copies")} of the old build. The current {(one ? "file is" : "files are")} not kept anywhere.\n\n"
-            + $"If the game was updated: choose Cancel, let the game's own file verification restore the game files (Steam: \"Verify integrity of game files\"; a server: validate it with SteamCMD), then delete {originals} in {folder}, and patch again.\n\n"
+            + "If the game was updated: choose Cancel and check for a game update first. Preparing the new build there keeps the old files and shows which hooks still match.\n\n"
             + $"If the game was not updated and only the project changed since your last patch, {(one ? "the file is" : "the files are")} probably that patch's output and can be replaced.";
     }
 
@@ -1005,7 +1086,9 @@ public sealed partial class PatchRunViewModel : ObservableObject, IDisposable
         State = IsCurrent() ? PatchRunState.Completed : PatchRunState.Stale;
     }
 
-    private bool IsCurrent() => _resultProject is { } run && (ReferenceEquals(run, _session.Project) || run.Equals(_session.Project));
+    // A run reads no context fingerprint, and a save or an edit may have given or dropped some since: they are left out of the comparison.
+    private bool IsCurrent() => _resultProject is { } run
+        && (ReferenceEquals(run, _session.Project) || run.Equals(_session.Project) || HookContexts.Without(run).Equals(HookContexts.Without(_session.Project)));
 
     private void OnSessionChanged(object? sender, SessionChange change)
     {

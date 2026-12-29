@@ -31,6 +31,7 @@ public sealed class EditorRecentProjectsTests : IDisposable
         services.AddSingleton<IRecentProjectsStore>(_recent);
         services.AddSingleton<IGameAssemblyService>(new FakeGameAssemblyService());
         services.AddSingleton<IPatchRunner>(new FakePatchRunner());
+        services.AddSingleton<IUpdateCheckService>(new FakeUpdateCheckService());
         services.AddSingleton<IDocsRunner>(new FakeDocsRunner());
         services.AddPatcherApp();
         _services = services.BuildServiceProvider();

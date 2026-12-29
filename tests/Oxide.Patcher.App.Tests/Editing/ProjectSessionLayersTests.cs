@@ -264,7 +264,8 @@ public sealed class ProjectSessionLayersTests : IDisposable
     {
         var session = await ProjectSession.OpenAsync(await WriteThreeAsync("p"), Token);
 
-        foreach (var path in new[] { "team.txt", @"\\server\share\team.opj", "a.opj", "SUB/B.opj" })
+        var listed = OperatingSystem.IsWindows() ? "SUB/B.opj" : "sub/b.opj";
+        foreach (var path in new[] { "team.txt", @"\\server\share\team.opj", "a.opj", listed })
         {
             Assert.Throws<InvalidOperationException>(() => AddNew(session, "team", path));
         }
@@ -288,11 +289,13 @@ public sealed class ProjectSessionLayersTests : IDisposable
     {
         var session = await ProjectSession.OpenAsync(await WriteThreeAsync("p"), Token);
 
-        var check = await session.ReadLayerFileAsync(_temp.Combine("p", "sub", "B.opj"), Token);
+        // Where casing does not tell two files apart, another casing is the same file.
+        var file = OperatingSystem.IsWindows() ? "B.opj" : "b.opj";
+        var check = await session.ReadLayerFileAsync(_temp.Combine("p", "sub", file), Token);
 
         Assert.Null(check.Layer);
         Assert.Null(check.StoredPath);
-        Assert.Equal("B.opj is in the list already.", check.Problem);
+        Assert.Equal($"{file} is in the list already.", check.Problem);
 
         // Also one that was added and is not saved yet.
         var team = await WriteLayerFileAsync(Path.Combine("p", "team.opj"), Layer("team", "T"));

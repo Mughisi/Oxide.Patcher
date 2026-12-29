@@ -12,6 +12,7 @@ using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Editing;
 using ICSharpCode.AvalonEdit.Highlighting;
 using ICSharpCode.AvalonEdit.Rendering;
+using Oxide.Patcher.App.Models.Code;
 using Oxide.Patcher.Desktop.Controls;
 using Oxide.Patcher.Desktop.Tests.Support;
 using Oxide.Patcher.Desktop.Themes;
@@ -662,6 +663,28 @@ public class CodeViewTests
                 Assert.Equal(line, host.View.SelectedLine);
                 Assert.Equal([string.Create(CultureInfo.InvariantCulture, $"activated {line}")], told);
             }
+        });
+    }
+
+    [Fact]
+    public void The_lines_that_only_one_of_two_compared_texts_has_are_numbered_and_said()
+    {
+        StaRunner.RunAsync(async () =>
+        {
+            using var host = await ShowAsync(string.Empty);
+
+            host.View.Lines =
+            [
+                new CodeLine(CodeLineKind.Game, "var a = 1;", 1, 1, null, null, false),
+                new CodeLine(CodeLineKind.Removed, "var b = 2;", null, null, null, null, false),
+                new CodeLine(CodeLineKind.Added, "var b = 3;", 2, null, null, null, false),
+            ];
+            await host.SettleAsync();
+
+            Assert.Equal(["1", "\u2212", "+"], new[] { 1, 2, 3 }.Select(host.View.NumberOf));
+            var words = WindowHelpers.Descendants<TextBlock>(host.View).Select(static block => block.Text).ToList();
+            Assert.Contains("Removed from the new build: var b = 2;", words);
+            Assert.Contains("Added in the new build: var b = 3;", words);
         });
     }
 

@@ -2,10 +2,12 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:ed="clr-namespace:Oxide.Patcher.App.ViewModels.Hooks;assembly=Oxide.Patcher.App"
                     xmlns:edCode="clr-namespace:Oxide.Patcher.App.ViewModels.Code;assembly=Oxide.Patcher.App"
+                    xmlns:edReview="clr-namespace:Oxide.Patcher.App.ViewModels.Review;assembly=Oxide.Patcher.App"
                     xmlns:edShell="clr-namespace:Oxide.Patcher.App.ViewModels.Shell;assembly=Oxide.Patcher.App"
                     xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Hooks"
                     xmlns:viewsCode="clr-namespace:Oxide.Patcher.Desktop.Views.Code"
-                    xmlns:viewsProjects="clr-namespace:Oxide.Patcher.Desktop.Views.Projects">
+                    xmlns:viewsProjects="clr-namespace:Oxide.Patcher.Desktop.Views.Projects"
+                    xmlns:viewsReview="clr-namespace:Oxide.Patcher.Desktop.Views.Review">
   <!--
     The view of each editor tab, chosen by the type of the tab's editor view-model (EditorTabTemplateSelector looks it up in the resources of the window).
     A content whose type has no template gets the fallback.
@@ -38,6 +40,10 @@
 
   <DataTemplate DataType="{x:Type edShell:ProjectSettingsViewModel}">
     <viewsProjects:ProjectSettingsView />
+  </DataTemplate>
+
+  <DataTemplate DataType="{x:Type edReview:UpdateReviewViewModel}">
+    <viewsReview:UpdateReviewView PatchRun="{Binding DataContext.PatchRun, RelativeSource={RelativeSource AncestorType=Window}}" />
   </DataTemplate>
 
   <DataTemplate x:Key="EditorTab.Fallback">

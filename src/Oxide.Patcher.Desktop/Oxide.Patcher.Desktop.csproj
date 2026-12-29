@@ -23,6 +23,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The same icon inside the assembly, for the title bar of the editor. -->
+    <Resource Include="Assets\logo.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="AvalonEdit" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
   </ItemGroup>

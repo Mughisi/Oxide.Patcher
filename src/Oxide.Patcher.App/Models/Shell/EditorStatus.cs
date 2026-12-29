@@ -4,11 +4,12 @@ using Oxide.Patcher.Patching.Models;
 namespace Oxide.Patcher.App.Models.Shell;
 
 /// <summary>
-/// What the status chip of the editor says about the project: the last run and the hooks that need review.
+/// What the status of the editor says about the project: the last run and the hooks that need review.
 /// </summary>
-/// <param name="Text">The words of the chip.</param>
+/// <param name="Text">The words of the status.</param>
 /// <param name="Tone">How they are meant.</param>
-public sealed record EditorStatus(string Text, StatusTone Tone)
+/// <param name="OpensReview">Whether the words are only about hooks that need review, so that the review is what they lead to.</param>
+public sealed record EditorStatus(string Text, StatusTone Tone, bool OpensReview = false)
 {
     private const string _stale = " (before your last edit)";
 
@@ -46,7 +47,7 @@ public sealed record EditorStatus(string Text, StatusTone Tone)
             case PatchRunState.Cancelled:
                 return new EditorStatus("Cancelled", StatusTone.Neutral);
             case PatchRunState.None:
-                return flagged > 0 ? new EditorStatus(review, StatusTone.Warning) : NotChecked;
+                return flagged > 0 ? new EditorStatus(review, StatusTone.Warning, OpensReview: true) : NotChecked;
             default:
                 var result = Result(notApplied, problems, flagged, review);
 
@@ -64,7 +65,7 @@ public sealed record EditorStatus(string Text, StatusTone Tone)
 
         if (flagged > 0)
         {
-            return new EditorStatus(review, StatusTone.Warning);
+            return new EditorStatus(review, StatusTone.Warning, OpensReview: true);
         }
 
         var skipped = notApplied.Count(static row => row.Outcome == HookOutcome.Skipped);

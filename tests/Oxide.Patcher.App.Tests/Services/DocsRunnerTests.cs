@@ -160,6 +160,8 @@ public sealed class DocsRunnerTests : IDisposable
     [Fact]
     public async Task A_file_that_cannot_be_replaced_stays_as_it_was_and_no_temp_file_is_left()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Only Windows refuses to replace a file another program holds.");
+
         var folder = OutputFolder();
         var output = Path.Combine(folder, "docs.json");
         File.WriteAllText(output, "previous docs");

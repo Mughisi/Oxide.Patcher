@@ -251,6 +251,41 @@ public class WindowServiceTests
     }
 
     [Fact]
+    public void Ending_the_session_and_closing_the_window_wait_for_a_preparation_of_new_game_files()
+    {
+        StaRunner.RunAsync(async () =>
+        {
+            using var temp = new TempDirectory();
+            var game = temp.Combine("game");
+            Directory.CreateDirectory(game);
+            File.WriteAllBytes(Path.Combine(game, "Oxide.Core.dll"), [0]);
+            var refresher = new HeldOriginalsRefresher();
+            using var services = TestApp.Services(temp, configure: collection =>
+            {
+                collection.AddSingleton<IUpdateCheckService>(new FakeUpdateCheck(TestApp.AssemblyFile));
+                collection.AddSingleton<IOriginalsRefresher>(refresher);
+            });
+            var windows = (WpfWindowService)services.GetRequiredService<IWindowService>();
+            windows.OpenEditor(await TestApp.OpenSessionAsync(temp.Combine("p"), "Preparing", game));
+            var window = EditorOf(windows);
+            await window.ViewModel.StartupCheck;
+            var preparation = window.ViewModel.Review.PrepareNewFilesCommand.ExecuteAsync(null);
+            Assert.True(window.ViewModel.Review.IsPreparing);
+
+            Assert.True(windows.PrepareSessionEnd());
+
+            window.Close();
+            await StaRunner.DrainAsync();
+            Assert.True(window.IsVisible);
+
+            refresher.Release();
+            await StaRunner.WaitUntilAsync(() => !window.IsVisible);
+            await preparation;
+            Assert.False(windows.PrepareSessionEnd());
+        });
+    }
+
+    [Fact]
     public void Ending_the_session_is_held_back_while_an_editor_has_unsaved_changes()
     {
         StaRunner.RunAsync(async () =>

@@ -490,6 +490,43 @@ public sealed class PatchRunViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Saving_recorded_contexts_does_not_mark_a_run_stale()
+    {
+        var session = await OpenAsync();
+        using var vm = Create(session);
+        _runner.Result = Mixed();
+        await vm.RunCommand.ExecuteAsync(null);
+        session.Contexts.Record(session.Project, [(EditorCorpus.PlayerHurt.Id, "c1")]);
+
+        await session.SaveAsync(Token);
+
+        Assert.Equal(PatchRunState.Completed, vm.State);
+
+        // An edit still marks it, and undoing it still brings it back.
+        session.Apply("edit", EditorCorpus.SetIndex(EditorCorpus.PlayerHurt.Id, 7));
+        Assert.Equal(PatchRunState.Stale, vm.State);
+        session.Undo();
+        Assert.Equal(PatchRunState.Completed, vm.State);
+    }
+
+    [Fact]
+    public async Task A_context_recorded_again_after_a_save_does_not_mark_a_run_stale()
+    {
+        var session = await OpenAsync();
+        using var vm = Create(session);
+        _runner.Result = Mixed();
+        await vm.RunCommand.ExecuteAsync(null);
+        session.Contexts.Record(session.Project, [(EditorCorpus.PlayerHurt.Id, "c1")]);
+        await session.SaveAsync(Token);
+
+        session.Contexts.Record(session.Project, [(EditorCorpus.PlayerHurt.Id, "c2")]);
+        session.Apply("edit", EditorCorpus.SetIndex(EditorCorpus.PlayerHurt.Id, 7));
+        session.Undo();
+
+        Assert.Equal(PatchRunState.Completed, vm.State);
+    }
+
+    [Fact]
     public async Task An_edit_during_a_run_does_not_change_its_inputs_and_marks_the_result_stale_when_it_completes()
     {
         var session = await OpenAsync();
@@ -601,6 +638,8 @@ public sealed class PatchRunViewModelTests : IDisposable
     [Fact]
     public async Task A_network_game_folder_counts_as_set_and_its_Oxide_Core_as_present_without_probing()
     {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Network paths are Windows paths.");
+
         var session = await OpenAsync(Runnable(folder: @"\\nowhere.invalid\share\Managed"));
         using var vm = Create(session);
         _runner.Result = Mixed();

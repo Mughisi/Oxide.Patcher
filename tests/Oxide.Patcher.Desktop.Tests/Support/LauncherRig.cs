@@ -210,6 +210,7 @@ internal sealed class LauncherRig : IDisposable
         var viewModel = new LauncherViewModel(store, picker, dialogs, windows, new FixedClock(Now));
         var window = new LauncherWindow(viewModel);
         WindowHelpers.ApplyTheme(window);
+        WindowHelpers.AllowAnySize(window);
         window.Show();
         await StaRunner.WaitUntilAsync(() => store.LoadCount > 0 && viewModel.Projects.Count == projects.Length && !viewModel.IsBusy);
         await SettleAsync(window);

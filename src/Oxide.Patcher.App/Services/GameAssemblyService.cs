@@ -79,9 +79,7 @@ public sealed class GameAssemblyService : IGameAssemblyService, IDisposable
     {
         ArgumentNullException.ThrowIfNull(gameFolder);
         ArgumentNullException.ThrowIfNull(hook);
-
         ct.ThrowIfCancellationRequested();
-
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         if (string.IsNullOrWhiteSpace(gameFolder))

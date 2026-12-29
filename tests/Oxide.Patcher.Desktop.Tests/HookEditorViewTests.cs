@@ -610,7 +610,7 @@ public class HookEditorViewTests
             _ = Assert.Single(WindowHelpers.Descendants<HookCardView>(view));
             Assert.Same(editor.OriginalCode, Assert.Single(WindowHelpers.Descendants<MethodCodePaneView>(rig.Window)).DataContext);
             var texts = Texts(rig.Window).ToList();
-            Assert.Contains("Ox", texts);
+            Assert.Contains("IO", texts);
             Assert.Contains("ServerMgr.Init() · Assembly-CSharp.dll", texts);
             Assert.False(IsShown(rig.Find<Border>("Read-only notice")));
             Assert.Equal(_initOxide, rig.Find<TextBox>("Hook name").Text);

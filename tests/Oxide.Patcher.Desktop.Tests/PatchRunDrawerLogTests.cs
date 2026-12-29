@@ -35,7 +35,7 @@ public class PatchRunDrawerLogTests
 
     private static Button ChipOf(EditorRig rig) => (Button)rig.Window.FindName("StatusChip");
 
-    // Before the first run the chip starts Verify, so a test that wants the drawer then asks for it as the menu does.
+    // Before the first run the status is hidden or leads to the review, so a test that wants the drawer then asks for it as the menu does.
     private static void ShowDrawer(EditorRig rig) => PatchDrawerCommands.Show.Execute(PatchDrawerTab.Problems, (IInputElement)rig.Window.FindName("EditorBody"));
 
     private static HookId IdOf(EditorRig rig, string name) => rig.ViewModel.HookList.Items.Single(row => row.Name == name).Id;

@@ -1,0 +1,639 @@
+<UserControl x:Class="Oxide.Patcher.Desktop.Views.Review.UpdateReviewView"
+             x:ClassModifier="internal"
+             x:Name="Root"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Oxide.Patcher.Desktop.Controls"
+             xmlns:conv="clr-namespace:Oxide.Patcher.Desktop.Converters"
+             xmlns:ed="clr-namespace:Oxide.Patcher.App.Models.Shell;assembly=Oxide.Patcher.App"
+             xmlns:viewsModels="clr-namespace:Oxide.Patcher.Desktop.Models">
+  <!--
+    The review of a project after a game update (UpdateReviewViewModel): a header with what is left and the actions on all of it, then by the state of the review the one
+    thing to do (check, prepare the new build, patch) or the hooks to decide beside the selected one, and the modifiers and new fields that no longer match. PatchRun is
+    the patch run of the editor, for the Patch button. The code behind puts the list above the detail where the tab is narrow, and scrolls the code to the change.
+    The page fills the tab and scrolls where the tab is too low for it, so that no part is squeezed away; the body shows the last result while a check runs.
+  -->
+  <UserControl.Resources>
+    <conv:EmptyToCollapsedConverter x:Key="EmptyToCollapsed" />
+    <conv:PositiveToVisibilityConverter x:Key="PositiveToVisibility" />
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+    <!-- A part that is there in one state of the review only. -->
+    <Style x:Key="StatePanel" TargetType="FrameworkElement">
+      <Setter Property="Visibility" Value="Collapsed" />
+    </Style>
+
+    <!-- A row of the list of hooks: a bar of the accent colour at the left edge of the selected one, and a line under each. -->
+    <Style x:Key="HookRow" TargetType="ListBoxItem">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+      <Setter Property="AutomationProperties.Name">
+        <Setter.Value>
+          <MultiBinding StringFormat="{}{0}, {1}, {2}" Mode="OneWay">
+            <Binding Path="Name" />
+            <Binding Path="StatusLabel" />
+            <Binding Path="ConfidenceText" />
+          </MultiBinding>
+        </Setter.Value>
+      </Setter>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="Transparent" BorderThickness="2,0,0,0">
+              <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1" Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+              </Border>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.PanelRaised}" />
+              </Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Brush.PanelHover}" />
+                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Brush.Info}" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- A proposed position or a candidate method: a row to choose, with the look of a row of the list. -->
+    <Style x:Key="ChoiceRow" TargetType="ListBoxItem" BasedOn="{StaticResource HookRow}">
+      <Setter Property="Padding" Value="8,4" />
+    </Style>
+
+    <Style x:Key="ProposalRow" TargetType="ListBoxItem" BasedOn="{StaticResource ChoiceRow}">
+      <Setter Property="AutomationProperties.Name">
+        <Setter.Value>
+          <MultiBinding StringFormat="Instruction {0}, {1}" Mode="OneWay">
+            <Binding Path="Index" />
+            <Binding Path="ConfidenceText" />
+          </MultiBinding>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="CandidateRow" TargetType="ListBoxItem" BasedOn="{StaticResource ChoiceRow}">
+      <Setter Property="AutomationProperties.Name">
+        <Setter.Value>
+          <MultiBinding StringFormat="{}{0}, {1}" Mode="OneWay">
+            <Binding Path="Method" />
+            <Binding Path="ConfidenceText" />
+          </MultiBinding>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- The choices have no scroll viewer of their own: the one around them takes the wheel. -->
+    <ControlTemplate x:Key="PlainList" TargetType="ListBox">
+      <ItemsPresenter />
+    </ControlTemplate>
+
+    <!-- The reason chip of a row: the colour of how sure the check is. The frame of the chip takes the colour of its text. -->
+    <Style x:Key="ToneText" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Tone}" Value="{x:Static ed:StatusTone.Success}">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Tone}" Value="{x:Static ed:StatusTone.Warning}">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Tone}" Value="{x:Static ed:StatusTone.Danger}">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <!-- The one line of the confidence: how far the bar is filled and in what colour. -->
+    <Style x:Key="Meter" TargetType="ProgressBar">
+      <Setter Property="Width" Value="120" />
+      <Setter Property="Height" Value="6" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Maximum" Value="1" />
+      <Setter Property="Background" Value="{DynamicResource Brush.PanelHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Grid>
+              <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="3" />
+              <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="3" />
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding MeterTone}" Value="{x:Static ed:StatusTone.Warning}">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding MeterTone}" Value="{x:Static ed:StatusTone.Danger}">
+          <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
+
+    <Style x:Key="SectionTitle" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,8,0,4" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <DataTemplate x:Key="HookRowContent">
+      <StackPanel>
+        <TextBlock FontWeight="SemiBold" Style="{DynamicResource Style.Text.Mono}" Text="{Binding Name, Mode=OneWay}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name, Mode=OneWay}" />
+        <TextBlock FontSize="11"
+                   Foreground="{DynamicResource Brush.TextMuted}"
+                   Text="{Binding Method, Mode=OneWay}"
+                   TextTrimming="CharacterEllipsis"
+                   ToolTip="{Binding Method, Mode=OneWay}" />
+        <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
+          <Border BorderBrush="{Binding Foreground, ElementName=Chip}" Style="{DynamicResource Style.Border.Chip}">
+            <TextBlock x:Name="Chip" Style="{StaticResource ToneText}" Text="{Binding StatusLabel, Mode=OneWay}" />
+          </Border>
+          <TextBlock VerticalAlignment="Center" FontSize="11" Text="{Binding ConfidenceText, Mode=OneWay}" />
+        </StackPanel>
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ProposalContent">
+      <StackPanel>
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Foreground="{DynamicResource Brush.TextMuted}" Text="{Binding ConfidenceText, Mode=OneWay}" />
+          <TextBlock Style="{DynamicResource Style.Text.Mono}" Text="{Binding Index, Mode=OneWay, StringFormat='Instruction {0}'}" />
+        </DockPanel>
+        <TextBlock FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" Text="{Binding Reason, Mode=OneWay}" TextWrapping="Wrap" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="CandidateContent">
+      <StackPanel>
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Margin="8,0,0,0" Foreground="{DynamicResource Brush.TextMuted}" Text="{Binding ConfidenceText, Mode=OneWay}" />
+          <TextBlock Style="{DynamicResource Style.Text.Mono}" Text="{Binding Method, Mode=OneWay}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Method, Mode=OneWay}" />
+        </DockPanel>
+        <TextBlock FontSize="11"
+                   Foreground="{DynamicResource Brush.TextMuted}"
+                   Text="{Binding Reason, Mode=OneWay}"
+                   TextWrapping="Wrap"
+                   Visibility="{Binding Reason, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}" />
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <ScrollViewer x:Name="PageScroll" Focusable="False" VerticalScrollBarVisibility="Auto">
+    <controls:FillOrScrollPanel x:Name="Page"
+                                Background="{DynamicResource Brush.Panel}"
+                                LeastFill="300"
+                                Room="{Binding ViewportHeight, ElementName=PageScroll}">
+      <!-- The header: what the review is, what is left, what the last action said, and the actions on the whole review. -->
+      <Border BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,0,1">
+        <StackPanel>
+          <Grid Margin="14,10">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Row="0" Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock FontSize="18" FontWeight="SemiBold" Text="Game update review" TextWrapping="Wrap" />
+              <TextBlock x:Name="SummaryText"
+                         Style="{DynamicResource Style.Text.Muted}"
+                         Text="{Binding Summary, Mode=OneWay}"
+                         TextWrapping="Wrap"
+                         Visibility="{Binding Summary, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}" />
+            </StackPanel>
+            <WrapPanel x:Name="HeaderActions" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center">
+              <Button Margin="8,0,0,0"
+                      AutomationProperties.Name="Cancel the check or the preparation"
+                      Command="{Binding CancelCommand}"
+                      Content="Cancel"
+                      Visibility="{Binding IsEnabled, RelativeSource={RelativeSource Self}, Converter={StaticResource BoolToVisibility}}" />
+              <Button Margin="8,0,0,0" AutomationProperties.Name="Check now" Command="{Binding CheckCommand}" Content="Check now" />
+              <Grid Margin="8,0,0,0">
+                <Grid.Style>
+                  <Style TargetType="Grid" BasedOn="{StaticResource StatePanel}">
+                    <Style.Triggers>
+                      <MultiDataTrigger>
+                        <MultiDataTrigger.Conditions>
+                          <Condition Binding="{Binding ShownState}" Value="{x:Static ed:ReviewState.Ready}" />
+                          <Condition Binding="{Binding Rows.Count, Converter={StaticResource PositiveToVisibility}}" Value="{x:Static Visibility.Visible}" />
+                        </MultiDataTrigger.Conditions>
+                        <Setter Property="Visibility" Value="Visible" />
+                      </MultiDataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Grid.Style>
+                <Button AutomationProperties.Name="{Binding ConfidentCount, Mode=OneWay, StringFormat='Accept all at 90% or more ({0})'}"
+                        Command="{Binding AcceptConfidentCommand}"
+                        Content="{Binding ConfidentCount, Mode=OneWay}"
+                        ContentStringFormat="Accept all at 90% or more ({0})"
+                        Style="{DynamicResource Style.Button.Accent}" />
+              </Grid>
+            </WrapPanel>
+          </Grid>
+          <TextBlock x:Name="MessageText"
+                     Margin="14,0,14,8"
+                     TextWrapping="Wrap"
+                     Text="{Binding Message, Mode=OneWay}"
+                     Visibility="{Binding Message, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}}">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.Info}" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding State}" Value="{x:Static ed:ReviewState.Failed}">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding State}" Value="{x:Static ed:ReviewState.NeedsNewFiles}">
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <Grid>
+            <Grid.Style>
+              <Style TargetType="Grid" BasedOn="{StaticResource StatePanel}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding State}" Value="{x:Static ed:ReviewState.Checking}">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                  <DataTrigger Binding="{Binding IsPreparing}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Grid.Style>
+            <ProgressBar Height="3" MinHeight="0" AutomationProperties.Name="Game update check progress" IsIndeterminate="True" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <!-- What failed: a preparation, or a part of the check. -->
+      <Border Margin="14,8,14,0"
+              Padding="10,6"
+              Background="{DynamicResource Brush.DangerSoft}"
+              BorderBrush="{DynamicResource Brush.Danger}"
+              BorderThickness="1"
+              CornerRadius="6"
+              Visibility="{Binding HasItems, ElementName=ErrorList, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
+        <ScrollViewer MaxHeight="90" Focusable="False" VerticalScrollBarVisibility="Auto">
+          <ItemsControl x:Name="ErrorList" AutomationProperties.Name="Errors of the check" IsTabStop="False" ItemsSource="{Binding Errors}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <TextBlock Style="{DynamicResource Style.Text.Error}" Text="{Binding Mode=OneWay}" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+
+      <Grid controls:FillOrScrollPanel.Fills="True">
+        <StackPanel x:Name="NotChecked" MaxWidth="420" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <StackPanel.Style>
+            <Style TargetType="StackPanel" BasedOn="{StaticResource StatePanel}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding ShownState}" Value="{x:Static ed:ReviewState.NotChecked}">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <TextBlock Style="{DynamicResource Style.Text.Muted}" Text="The project has not been checked against the game files." TextAlignment="Center" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- The game files are of another build than the copies: nothing to decide until they are prepared. -->
+        <StackPanel x:Name="NeedsNewFiles" MaxWidth="460" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <StackPanel.Style>
+            <Style TargetType="StackPanel" BasedOn="{StaticResource StatePanel}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding ShownState}" Value="{x:Static ed:ReviewState.NeedsNewFiles}">
+                  <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <TextBlock FontSize="16" FontWeight="SemiBold" Text="The game was updated" TextAlignment="Center" TextWrapping="Wrap" />
+          <TextBlock Margin="0,6,0,14"
+                     Style="{DynamicResource Style.Text.Muted}"
+                     Text="Preparing the new build replaces each _Original copy with a copy of the current game file and keeps the old one as a .bak file. The hooks are then checked against it."
+                     TextAlignment="Center"
+                     TextWrapping="Wrap" />
+          <Button HorizontalAlignment="Center"
+                  AutomationProperties.Name="Prepare the new build"
+                  Command="{Binding PrepareNewFilesCommand}"
+                  Content="Prepare the new build…"
+                  Style="{DynamicResource Style.Button.Accent}" />
+        </StackPanel>
+
+        <!-- Nothing left to decide. -->
+        <StackPanel x:Name="Empty" MaxWidth="420" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <StackPanel.Style>
+            <Style TargetType="StackPanel" BasedOn="{StaticResource StatePanel}">
+              <Style.Triggers>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding ShownState}" Value="{x:Static ed:ReviewState.Ready}" />
+                    <Condition Binding="{Binding Rows.Count}" Value="0" />
+                  </MultiDataTrigger.Conditions>
+                  <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <TextBlock x:Name="EmptyTitle" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Text" Value="No hook needs review" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsClean}" Value="True">
+                    <Setter Property="Text" Value="All hooks match the new build" />
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Success}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <TextBlock x:Name="EmptyNote" Margin="0,6,0,14" TextAlignment="Center" TextWrapping="Wrap">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource Brush.TextMuted}" />
+                <Setter Property="Text" Value="See what is listed on this page before you patch." />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsClean}" Value="True">
+                    <Setter Property="Text" Value="Run Patch to apply them." />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
+          <Button MinWidth="84"
+                  HorizontalAlignment="Center"
+                  AutomationProperties.Name="Patch the game"
+                  Command="{Binding PatchRun.RunCommand, ElementName=Root}"
+                  Content="Patch"
+                  Style="{DynamicResource Style.Button.Accent}"
+                  ToolTip="{Binding PatchRun.DisabledReason, ElementName=Root, Mode=OneWay, TargetNullValue='Patch the game: write the patched assemblies into the game folder (F5).'}"
+                  ToolTipService.ShowOnDisabled="True" />
+        </StackPanel>
+
+        <!-- The hooks to decide and the selected one. -->
+        <Grid x:Name="Review">
+          <Grid.Style>
+            <Style TargetType="Grid" BasedOn="{StaticResource StatePanel}">
+              <Style.Triggers>
+                <MultiDataTrigger>
+                  <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding ShownState}" Value="{x:Static ed:ReviewState.Ready}" />
+                    <Condition Binding="{Binding Rows.Count, Converter={StaticResource PositiveToVisibility}}" Value="{x:Static Visibility.Visible}" />
+                  </MultiDataTrigger.Conditions>
+                  <Setter Property="Visibility" Value="Visible" />
+                </MultiDataTrigger>
+              </Style.Triggers>
+            </Style>
+          </Grid.Style>
+          <Grid.RowDefinitions>
+            <RowDefinition x:Name="TopRow" Height="*" />
+            <RowDefinition x:Name="BottomRow" Height="0" />
+          </Grid.RowDefinitions>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="ListColumn" Width="300" />
+            <ColumnDefinition x:Name="DetailColumn" Width="*" />
+          </Grid.ColumnDefinitions>
+
+          <Border x:Name="ListPane" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0">
+            <!-- One way, and written back by the code behind: a list that is empty for a moment takes nothing from the selection. -->
+            <ListBox x:Name="HookRows"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Padding="0"
+                     AutomationProperties.Name="Hooks to review"
+                     ItemContainerStyle="{StaticResource HookRow}"
+                     ItemTemplate="{StaticResource HookRowContent}"
+                     ItemsSource="{Binding Rows}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     SelectedItem="{Binding SelectedRow, Mode=OneWay}"
+                     SelectionChanged="OnHookPicked" />
+          </Border>
+
+          <!-- The selected hook. -->
+          <DockPanel x:Name="Detail" Grid.Column="1" Margin="14,10" DataContext="{Binding SelectedRow}">
+            <!-- The decisions, below what scrolls. -->
+            <WrapPanel x:Name="Decisions" DockPanel.Dock="Bottom">
+              <!-- A hook whose method is gone is re-targeted; every other one is put at a position. -->
+              <Grid>
+                <Grid.Style>
+                  <Style TargetType="Grid" BasedOn="{StaticResource StatePanel}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding Candidates.Length}" Value="0">
+                        <Setter Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Grid.Style>
+                <Button Margin="0,8,8,0"
+                        AutomationProperties.Name="Accept new position"
+                        Command="{Binding DataContext.AcceptCommand, ElementName=Root}"
+                        Content="Accept new position"
+                        Style="{DynamicResource Style.Button.Accent}" />
+              </Grid>
+              <Button Margin="0,8,8,0"
+                      AutomationProperties.Name="Re-target hook"
+                      Command="{Binding DataContext.RetargetCommand, ElementName=Root}"
+                      Content="Re-target hook"
+                      Style="{DynamicResource Style.Button.Accent}"
+                      Visibility="{Binding Candidates.Length, Mode=OneWay, Converter={StaticResource PositiveToVisibility}}" />
+              <!-- Only for a hook that has a position in a method that is still there. -->
+              <Grid>
+                <Grid.Style>
+                  <Style TargetType="Grid">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding StoredIndex}" Value="{x:Null}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding Candidates.Length, Converter={StaticResource PositiveToVisibility}}" Value="{x:Static Visibility.Visible}">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Grid.Style>
+                <Button Margin="0,8,8,0"
+                        AutomationProperties.Name="Keep current position"
+                        Command="{Binding DataContext.KeepPositionCommand, ElementName=Root}"
+                        Content="Keep current position"
+                        ToolTip="Leave the hook at the instruction it has, for the method as it is now" />
+              </Grid>
+              <Button Margin="0,8,8,0" AutomationProperties.Name="Open in editor" Command="{Binding DataContext.OpenHookCommand, ElementName=Root}" Content="Open in editor" />
+              <Button Margin="0,8,8,0" AutomationProperties.Name="Skip for now" Command="{Binding DataContext.SkipCommand, ElementName=Root}" Content="Skip for now" />
+            </WrapPanel>
+
+            <!-- The code fills the height left, and never less than keeps it readable: the rest then scrolls. -->
+            <ScrollViewer x:Name="DetailScroll" Focusable="False" VerticalScrollBarVisibility="Auto">
+              <controls:FillOrScrollPanel x:Name="DetailBody" LeastFill="220">
+                <StackPanel>
+                  <WrapPanel>
+                    <TextBlock x:Name="DetailName"
+                               Margin="0,0,10,0"
+                               VerticalAlignment="Center"
+                               FontSize="15"
+                               FontWeight="SemiBold"
+                               FontFamily="{DynamicResource Font.Mono}"
+                               Text="{Binding Name, Mode=OneWay}"
+                               TextWrapping="Wrap" />
+                    <Border Margin="0,0,12,0" VerticalAlignment="Center" BorderBrush="{Binding Foreground, ElementName=DetailChip}" Style="{DynamicResource Style.Border.Chip}">
+                      <TextBlock x:Name="DetailChip" Style="{StaticResource ToneText}" Text="{Binding StatusLabel, Mode=OneWay}" />
+                    </Border>
+                    <WrapPanel VerticalAlignment="Center">
+                      <TextBlock Margin="0,0,8,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Text="Match confidence" />
+                      <StackPanel VerticalAlignment="Center" Orientation="Horizontal">
+                        <ProgressBar x:Name="ConfidenceMeter"
+                                     Margin="0,0,8,0"
+                                     VerticalAlignment="Center"
+                                     AutomationProperties.Name="Match confidence"
+                                     Style="{StaticResource Meter}"
+                                     Value="{Binding SelectedConfidence, Mode=OneWay}" />
+                        <TextBlock x:Name="ConfidenceValue" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding SelectedConfidenceText, Mode=OneWay}" />
+                      </StackPanel>
+                    </WrapPanel>
+                  </WrapPanel>
+                  <TextBlock Margin="0,4,0,0"
+                             FontSize="12"
+                             Foreground="{DynamicResource Brush.TextMuted}"
+                             Text="{Binding Method, Mode=OneWay}"
+                             TextTrimming="CharacterEllipsis"
+                             ToolTip="{Binding Method, Mode=OneWay}" />
+                </StackPanel>
+
+                <!-- What the check found, and what stands in the way. -->
+                <ScrollViewer x:Name="Notes" MaxHeight="110" Margin="0,8,0,0" Focusable="False" VerticalScrollBarVisibility="Auto">
+                  <StackPanel>
+                    <TextBlock x:Name="ReasonText" Text="{Binding Reason, Mode=OneWay}" TextWrapping="Wrap" />
+                    <TextBlock x:Name="FlagText"
+                               Foreground="{DynamicResource Brush.Warning}"
+                               Text="{Binding FlagNote, Mode=OneWay}"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding FlagNote, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}, FallbackValue={x:Static Visibility.Collapsed}}" />
+                    <TextBlock x:Name="BlockedText"
+                               Foreground="{DynamicResource Brush.Warning}"
+                               Text="{Binding BlockedReason, Mode=OneWay}"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding BlockedReason, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}, FallbackValue={x:Static Visibility.Collapsed}}" />
+                    <TextBlock x:Name="CodeNote"
+                               Style="{DynamicResource Style.Text.Muted}"
+                               Text="{Binding DataContext.Code.Note, ElementName=Root, Mode=OneWay}"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding DataContext.Code.Note, ElementName=Root, Mode=OneWay, Converter={StaticResource EmptyToCollapsed}, FallbackValue={x:Static Visibility.Collapsed}}" />
+                  </StackPanel>
+                </ScrollViewer>
+
+                <!-- The method as it was and as it is: the lines of one version only are marked, and the line of the proposed position. -->
+                <Border Margin="0,8,0,0" BorderBrush="{DynamicResource Brush.Border}" controls:FillOrScrollPanel.Fills="True" BorderThickness="1" CornerRadius="6">
+                  <Grid>
+                    <Border x:Name="CodeLoading">
+                      <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource StatePanel}">
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding DataContext.Code, ElementName=Root}" Value="{x:Null}">
+                              <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </Border.Style>
+                      <TextBlock Margin="12,8" Style="{DynamicResource Style.Text.Muted}" Text="Reading the code…" TextWrapping="Wrap" />
+                    </Border>
+                    <controls:CodeView x:Name="Diff"
+                                       AutomationProperties.Name="Code of the old and the new build"
+                                       InjectionLine="{Binding DataContext.Code.ProposedLine, ElementName=Root, Mode=OneWay, FallbackValue={x:Null}}"
+                                       Lines="{Binding DataContext.CodeLines, ElementName=Root, Mode=OneWay}"
+                                       Visibility="{Binding DataContext.Code.Lines.Length, ElementName=Root, Mode=OneWay, Converter={StaticResource PositiveToVisibility}, FallbackValue={x:Static Visibility.Collapsed}}"
+                                       WordWrap="{Binding WrapCode, Mode=OneWay, Source={x:Static viewsModels:ViewSettings.Current}}" />
+                  </Grid>
+                </Border>
+
+                <!-- What can be chosen: the proposed positions, or the methods of a hook whose own is gone. -->
+                <ScrollViewer x:Name="Choices" MaxHeight="150" Focusable="False" VerticalScrollBarVisibility="Auto">
+                  <StackPanel>
+                    <StackPanel Visibility="{Binding Proposals.Length, Mode=OneWay, Converter={StaticResource PositiveToVisibility}, FallbackValue={x:Static Visibility.Collapsed}}">
+                      <TextBlock Style="{StaticResource SectionTitle}">
+                        <Run Text="Proposed positions" />
+                        <Run Text="{Binding StoredIndex, Mode=OneWay, StringFormat='(the hook is at instruction {0})', TargetNullValue=''}" />
+                      </TextBlock>
+                      <ListBox x:Name="ProposalList"
+                               Template="{StaticResource PlainList}"
+                               AutomationProperties.Name="Proposed positions"
+                               ItemContainerStyle="{StaticResource ProposalRow}"
+                               ItemTemplate="{StaticResource ProposalContent}"
+                               ItemsSource="{Binding Proposals}"
+                               SelectedItem="{Binding SelectedProposal, Mode=OneWay}"
+                               SelectionChanged="OnProposalPicked" />
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding Candidates.Length, Mode=OneWay, Converter={StaticResource PositiveToVisibility}, FallbackValue={x:Static Visibility.Collapsed}}">
+                      <TextBlock Style="{StaticResource SectionTitle}" Text="Candidates in the new build" />
+                      <ListBox x:Name="CandidateList"
+                               Template="{StaticResource PlainList}"
+                               AutomationProperties.Name="Candidates in the new build"
+                               ItemContainerStyle="{StaticResource CandidateRow}"
+                               ItemTemplate="{StaticResource CandidateContent}"
+                               ItemsSource="{Binding Candidates}"
+                               SelectedItem="{Binding SelectedCandidate, Mode=OneWay}"
+                               SelectionChanged="OnCandidatePicked" />
+                    </StackPanel>
+                  </StackPanel>
+                </ScrollViewer>
+              </controls:FillOrScrollPanel>
+            </ScrollViewer>
+          </DockPanel>
+        </Grid>
+      </Grid>
+
+      <!-- The modifiers and new fields that no longer match: listed with why, as there is nothing to decide here. -->
+      <Border x:Name="OtherSection" BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,1,0,0">
+        <Border.Style>
+          <Style TargetType="Border" BasedOn="{StaticResource StatePanel}">
+            <Style.Triggers>
+              <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                  <Condition Binding="{Binding ShownState}" Value="{x:Static ed:ReviewState.Ready}" />
+                  <Condition Binding="{Binding HasItems, ElementName=OtherList}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Visibility" Value="Visible" />
+              </MultiDataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <StackPanel Margin="14,0,14,8">
+          <TextBlock Style="{StaticResource SectionTitle}" Text="Modifiers and fields that no longer match" />
+          <ScrollViewer x:Name="OtherScroll" MaxHeight="120" Focusable="False" VerticalScrollBarVisibility="Auto">
+            <ItemsControl x:Name="OtherList" AutomationProperties.Name="Modifiers and fields that no longer match" IsTabStop="False" ItemsSource="{Binding OtherItems}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="0,0,0,6">
+                    <TextBlock Style="{DynamicResource Style.Text.Mono}" TextWrapping="Wrap">
+                      <Run Text="{Binding ItemKind, Mode=OneWay}" />
+                      <Run Text="{Binding Name, Mode=OneWay}" />
+                      <Run Foreground="{DynamicResource Brush.TextMuted}" Text="{Binding AssemblyName, Mode=OneWay, StringFormat='({0})'}" />
+                    </TextBlock>
+                    <TextBlock FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Text="{Binding Text, Mode=OneWay}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </StackPanel>
+      </Border>
+    </controls:FillOrScrollPanel>
+  </ScrollViewer>
+</UserControl>

@@ -35,6 +35,12 @@ public sealed class AppServiceCollectionExtensionsTests : IDisposable
         Assert.IsType<PatchRunner>(host.Services.GetRequiredService<IPatchRunner>());
         Assert.IsType<DocsRunner>(host.Services.GetRequiredService<IDocsRunner>());
         Assert.Same(host.Services.GetRequiredService<IDocsRunner>(), host.Services.GetRequiredService<IDocsRunner>());
+        Assert.IsType<OriginalsRefresher>(host.Services.GetRequiredService<IOriginalsRefresher>());
+        Assert.Same(host.Services.GetRequiredService<IOriginalsRefresher>(), host.Services.GetRequiredService<IOriginalsRefresher>());
+        Assert.IsType<UpdateCheckService>(host.Services.GetRequiredService<IUpdateCheckService>());
+        Assert.Same(host.Services.GetRequiredService<IUpdateCheckService>(), host.Services.GetRequiredService<IUpdateCheckService>());
+        Assert.IsType<ReviewCodeService>(host.Services.GetRequiredService<IReviewCodeService>());
+        Assert.Same(host.Services.GetRequiredService<IReviewCodeService>(), host.Services.GetRequiredService<IReviewCodeService>());
         Assert.Same(host.Services.GetRequiredService<IRecentProjectsStore>(), host.Services.GetRequiredService<IRecentProjectsStore>());
         Assert.Same(host.Services.GetRequiredService<IGameAssemblyService>(), host.Services.GetRequiredService<IGameAssemblyService>());
         Assert.Same(host.Services.GetRequiredService<IPatchRunner>(), host.Services.GetRequiredService<IPatchRunner>());
@@ -67,6 +73,7 @@ public sealed class AppServiceCollectionExtensionsTests : IDisposable
         services.AddSingleton<IWindowService>(windows);
         services.AddSingleton<IGameAssemblyService>(new FakeGameAssemblyService());
         services.AddSingleton<IPatchRunner>(new FakePatchRunner());
+        services.AddSingleton<IUpdateCheckService>(new FakeUpdateCheckService());
         services.AddSingleton<IDocsRunner>(new FakeDocsRunner());
         services.AddPatcherApp();
         using var provider = services.BuildServiceProvider();
@@ -150,6 +157,7 @@ public sealed class AppServiceCollectionExtensionsTests : IDisposable
         services.AddSingleton<IGameAssemblyService>(new FakeGameAssemblyService());
         services.AddSingleton<IGameCodeService>(code);
         services.AddSingleton<IPatchRunner>(new FakePatchRunner());
+        services.AddSingleton<IUpdateCheckService>(new FakeUpdateCheckService());
         services.AddSingleton<IDocsRunner>(new FakeDocsRunner());
         services.AddPatcherApp();
         using var provider = services.BuildServiceProvider();

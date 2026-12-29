@@ -31,4 +31,12 @@ public sealed record HookReview(
     ImmutableArray<AnchorProposal> Proposals,
     ImmutableArray<MethodCandidate> Candidates,
     string? CurrentHash,
-    string? Fingerprint);
+    string? Fingerprint)
+{
+    /// <summary>
+    /// The indexes among <see cref="StoredIndex"/> and those of <see cref="Proposals"/> that are, with what a Modify hook removes there, outside the body the hook
+    /// counts; none of them is one to accept. Empty for an <see cref="ReviewStatus.Unchanged"/> hook. An index that counts the body as earlier hooks left it is not
+    /// judged behind a hook that is flagged or was not replayed.
+    /// </summary>
+    public ImmutableArray<IndexMisfit> Misfits { get; init; } = [];
+}

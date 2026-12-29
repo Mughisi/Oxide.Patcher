@@ -100,7 +100,7 @@ public sealed class FailedHookMarkerTests : IDisposable
         _runner.Result = Result(new HookResult(hurt.Id, "OnPlayerHurt", HookOutcome.Failed, "boom", hurt.AssemblyName));
         await editor.PatchRun.RunCommand.ExecuteAsync(null);
 
-        Assert.Same(hurt, Assert.Single(editor.HookList.Items));
+        Assert.Same(hurt, Assert.Single(editor.HookList.Items, static row => !row.IsFilteredOut));
         Assert.Equal(1, editor.HookList.VisibleCount);
     }
 
