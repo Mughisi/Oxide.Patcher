@@ -181,7 +181,7 @@ public static class DiagnosticCodes
     public const string InjectionIndexOutOfRange = "OXP3003";
 
     /// <summary>
-    /// Oxide.Core is not available, or has no usable <c>Oxide.Core.Interface.CallHook</c>, so a Simple hook cannot be applied (patching).
+    /// Oxide.Core is not available, or has no usable <c>Oxide.Core.Interface.CallHook</c>, so a hook that needs it cannot be applied (patching).
     /// </summary>
     public const string OxideCoreUnavailable = "OXP3004";
 
@@ -330,6 +330,26 @@ public static class DiagnosticCodes
     /// The run wrote nothing, because it would have replaced a file that may be a newer game build and that was not allowed (<see cref="Oxide.Patcher.Patching.Models.PatchOptions.RefuseStaleOriginals"/>) (patching).
     /// </summary>
     public const string StaleOriginalWriteRefused = "OXP3033";
+
+    /// <summary>
+    /// The C# code of a hook has an error (patching).
+    /// </summary>
+    public const string SnippetDoesNotCompile = "OXP3034";
+
+    /// <summary>
+    /// The C# code of a hook, or its place in the method, is of a kind that cannot be woven into a game method (patching).
+    /// </summary>
+    public const string SnippetNotSupported = "OXP3035";
+
+    /// <summary>
+    /// A local the C# code of a hook uses is not where the hook says, or has another type (patching).
+    /// </summary>
+    public const string SnippetLocalMoved = "OXP3036";
+
+    /// <summary>
+    /// The C# code of a hook uses locals of a method that changed since the hook was made; they have the right number and type, but may be other variables (patching).
+    /// </summary>
+    public const string SnippetLocalsUnchecked = "OXP3037";
 
     /// <summary>
     /// A hook's method still resolves but its stored return type differs from the current one; informational, the hook is not flagged (verification).

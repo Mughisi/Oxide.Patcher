@@ -26,4 +26,9 @@ public enum HookKindFilter
     /// Only <see cref="Oxide.Patcher.App.Models.Editing.HookKind.InitializeOxide"/> hooks.
     /// </summary>
     InitializeOxide,
+
+    /// <summary>
+    /// Only <see cref="Oxide.Patcher.App.Models.Editing.HookKind.CSharp"/> hooks.
+    /// </summary>
+    CSharp,
 }

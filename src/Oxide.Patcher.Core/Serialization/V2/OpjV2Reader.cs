@@ -361,8 +361,62 @@ public static class OpjV2Reader
                     IndexBase = indexBase
                 };
             }
+            else if (kind == typeof(CSharpHook))
+            {
+                var mode = OptionalEnum<CSharpHookMode>(scope, item, "mode");
+                var replaceCount = OptionalInt(scope, item, "replaceCount");
+                var usings = StringArray(scope, item, "usings");
+                var locals = ReadLocals(scope, item.Find("locals"));
+                var source = StringArray(scope, item, "source");
+
+                hook = new CSharpHook(id, name, hookName, description, category, assembly, type, signature, msilHash, flagged, flagReason, baseName, order, fingerprint, disabled)
+                {
+                    InjectionIndex = injectionIndex,
+                    Mode = mode,
+                    ReplaceCount = replaceCount,
+                    Usings = usings,
+                    Locals = locals,
+                    Source = source
+                };
+            }
 
             return scope.Failed ? null : hook;
+        }
+
+        private ImmutableArray<SnippetLocal> ReadLocals(ImportScope scope, LegacyJsonValue? node)
+        {
+            if (node is null || node.IsNull)
+            {
+                return [];
+            }
+
+            if (node.Kind != LegacyJsonKind.Array)
+            {
+                Fail(scope, $"'locals' of {scope.Subject} must be an array; it is skipped.", node);
+
+                return [];
+            }
+
+            var locals = ImmutableArray.CreateBuilder<SnippetLocal>(node.Items.Count);
+            foreach (var item in node.Items)
+            {
+                if (item.Kind != LegacyJsonKind.Object)
+                {
+                    Fail(scope, $"A local of {scope.Subject} must be an object; the hook is skipped.", item);
+                    continue;
+                }
+
+                var name = RequiredString(scope, item, "name");
+                var index = RequiredInt(scope, item, "index");
+                var type = RequiredString(scope, item, "type");
+                var field = OptionalString(scope, item, "field");
+                if (name is not null && type is not null)
+                {
+                    locals.Add(new SnippetLocal(name, index, type, field));
+                }
+            }
+
+            return locals.ToImmutable();
         }
 
         /// <summary>

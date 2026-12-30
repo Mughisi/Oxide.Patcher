@@ -8,6 +8,10 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Oxide.Patcher.Core.Tests" />
+    <InternalsVisibleTo Include="Oxide.Patcher.Authoring" />
+    <InternalsVisibleTo Include="Oxide.Patcher.Authoring.Tests" />
+    <InternalsVisibleTo Include="Oxide.Patcher.Decompile" />
+    <InternalsVisibleTo Include="Oxide.Patcher.Decompile.Tests" />
   </ItemGroup>
 
   <ItemGroup>

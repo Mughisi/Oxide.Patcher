@@ -199,7 +199,7 @@ public sealed class ReanchorRealDataTests
                 // means equal windows around each of these anchors, with the hook's own call in place.
                 beyond += past;
                 methods++;
-                var replay = MethodReplay.Begin(vanilla, group.Method, services, out _)!;
+                var replay = MethodReplay.Begin(vanilla, manifest.Fields, group.Method, services, out _)!;
                 foreach (var position in group.Positions)
                 {
                     if (replay.Apply(manifest.Hooks[position].Hook) is { } reason)

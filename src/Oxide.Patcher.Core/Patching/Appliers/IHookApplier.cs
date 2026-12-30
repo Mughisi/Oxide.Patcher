@@ -10,7 +10,7 @@ namespace Oxide.Patcher.Patching.Appliers;
 /// <remarks>
 /// An applier changes nothing but the weaver (and imports references into the module). When it returns
 /// <see cref="HookOutcome.Failed"/> the weaver may hold part of the hook's instructions already; the caller restores a snapshot of
-/// the weaver it took before the call. Appliers never call <see cref="ILWeaver.Apply"/> and never read the method body.
+/// the weaver it took before the call. Appliers never call <see cref="ILWeaver.Apply"/> and never read the instructions of the method body.
 /// </remarks>
 public interface IHookApplier
 {

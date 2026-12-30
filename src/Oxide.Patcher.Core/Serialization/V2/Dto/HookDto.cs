@@ -86,7 +86,8 @@ internal sealed class HookDto
 
     [JsonPropertyName("indexBase")]
     [JsonPropertyOrder(18)]
-    public required string IndexBase { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? IndexBase { get; init; }
 
     [JsonPropertyName("returnBehavior")]
     [JsonPropertyOrder(19)]
@@ -123,4 +124,29 @@ internal sealed class HookDto
     [JsonPropertyOrder(25)]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<InstructionDto>? Instructions { get; init; }
+
+    [JsonPropertyName("mode")]
+    [JsonPropertyOrder(26)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Mode { get; init; }
+
+    [JsonPropertyName("replaceCount")]
+    [JsonPropertyOrder(27)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ReplaceCount { get; init; }
+
+    [JsonPropertyName("usings")]
+    [JsonPropertyOrder(28)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Usings { get; init; }
+
+    [JsonPropertyName("locals")]
+    [JsonPropertyOrder(29)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<SnippetLocalDto>? Locals { get; init; }
+
+    [JsonPropertyName("source")]
+    [JsonPropertyOrder(30)]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Source { get; init; }
 }

@@ -29,12 +29,12 @@ public sealed record DocsHook
     public string? HookDescription { get; init; }
 
     /// <summary>
-    /// Argument name to readable type, in the order the plugin receives them; null when they could not be worked out.
+    /// Argument name to readable type, in the order the plugin receives them; null when they could not be worked out, and for a C# hook, whose code says what it passes (<see cref="Source"/>).
     /// </summary>
     public IReadOnlyDictionary<string, string>? HookParameters { get; init; }
 
     /// <summary>
-    /// The readable type of the value a plugin may return to change the result; null when the hook does not take one.
+    /// The readable type of the value a plugin may return to change the result; null when the hook does not take one, and for a C# hook.
     /// </summary>
     public string? ReturnTypeOverwrite { get; init; }
 
@@ -67,4 +67,9 @@ public sealed record DocsHook
     /// Why the hook could not be documented completely (for example its method is missing); null for a hook that is. Not part of the legacy file.
     /// </summary>
     public string? Error { get; init; }
+
+    /// <summary>
+    /// The C# code of a C# hook, lines separated by LF; null for the other kinds. Not part of the legacy file.
+    /// </summary>
+    public string? Source { get; init; }
 }

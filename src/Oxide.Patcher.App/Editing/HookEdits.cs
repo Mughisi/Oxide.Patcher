@@ -44,6 +44,7 @@ public static class HookEdits
             SimpleHook => HookKind.Simple,
             ModifyHook => HookKind.Modify,
             InitOxideHook => HookKind.InitializeOxide,
+            CSharpHook => HookKind.CSharp,
             _ => throw new ArgumentException($"Hook '{hook.Name}' is of an unknown kind ({hook.GetType().Name}).", nameof(hook)),
         };
     }
@@ -511,6 +512,26 @@ public static class HookEdits
     }
 
     /// <summary>
+    /// Edits the C# hook <paramref name="id"/> with <paramref name="edit"/>.
+    /// </summary>
+    /// <param name="project">The project to edit; it is not changed.</param>
+    /// <param name="id">The hook to edit.</param>
+    /// <param name="edit">Maps the current hook to the edited one (normally with a <c>with</c> expression); it must keep the id.</param>
+    /// <returns>A project with the edited hook, or <paramref name="project"/> itself when the edit changes nothing.</returns>
+    /// <exception cref="ArgumentNullException">An argument is null.</exception>
+    /// <exception cref="ArgumentException">The hook is not found or is not a C# hook, or the edit changed the id.</exception>
+    /// <exception cref="InvalidOperationException">The hook's layer is read-only, or <paramref name="edit"/> returned null.</exception>
+    public static Project UpdateCSharp(Project project, HookId id, Func<CSharpHook, CSharpHook> edit)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(edit);
+
+        return Edit(project, id, hook => hook is CSharpHook csharp
+            ? edit(csharp) ?? throw new InvalidOperationException($"The edit of hook '{hook.Name}' returned null.")
+            : throw WrongKind(hook, HookKind.CSharp));
+    }
+
+    /// <summary>
     /// Turns the hook <paramref name="id"/> into a Simple hook, keeping its identity and the fields that are not specific to a kind. A hook that already is Simple only gets the new
     /// behaviors and argument string. Converting to Modify and back loses the <see cref="SimpleHook.Deprecation"/> and the <see cref="ModifyHook.ArgumentOverride"/>.
     /// </summary>
@@ -521,7 +542,7 @@ public static class HookEdits
     /// <param name="argumentString">The argument string (used with <see cref="ArgumentBehavior.UseArgumentString"/>); may be null.</param>
     /// <returns>A project with the converted hook, or <paramref name="project"/> itself when the hook already is that Simple hook.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="project"/> is null.</exception>
-    /// <exception cref="ArgumentException">The hook is not found, or is an Initialize-Oxide hook.</exception>
+    /// <exception cref="ArgumentException">The hook is not found, or is an Initialize-Oxide or a C# hook.</exception>
     /// <exception cref="InvalidOperationException">The hook's layer is read-only.</exception>
     public static Project ConvertToSimple(Project project, HookId id, ReturnBehavior returnBehavior, ArgumentBehavior argumentBehavior, string? argumentString)
     {
@@ -554,7 +575,7 @@ public static class HookEdits
     /// <param name="removeCount">How many original instructions the hook removes at its injection index.</param>
     /// <returns>A project with the converted hook, or <paramref name="project"/> itself when the hook already is that Modify hook.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="project"/> is null.</exception>
-    /// <exception cref="ArgumentException">The hook is not found, or is an Initialize-Oxide hook.</exception>
+    /// <exception cref="ArgumentException">The hook is not found, or is an Initialize-Oxide or a C# hook.</exception>
     /// <exception cref="InvalidOperationException">The hook's layer is read-only.</exception>
     public static Project ConvertToModify(Project project, HookId id, ImmutableArray<InstructionData> instructions, int removeCount)
     {
@@ -626,10 +647,12 @@ public static class HookEdits
     }
 
     private static ArgumentException WrongKind(HookDefinition hook, HookKind expected) =>
-        new($"Hook '{hook.Name}' ({hook.Id}) is a {KindOf(hook)} hook, not a {expected} hook.", nameof(hook));
+        new($"Hook '{hook.Name}' ({hook.Id}) is a {Named(KindOf(hook))} hook, not a {Named(expected)} hook.", nameof(hook));
 
     private static ArgumentException CannotConvert(HookDefinition hook) =>
-        new($"Hook '{hook.Name}' ({hook.Id}) is a {KindOf(hook)} hook and cannot be converted.", nameof(hook));
+        new($"Hook '{hook.Name}' ({hook.Id}) is a {Named(KindOf(hook))} hook and cannot be converted.", nameof(hook));
+
+    private static string Named(HookKind kind) => kind == HookKind.CSharp ? "C#" : kind.ToString();
 
     /// <summary>
     /// Finds the hook, refuses a read-only layer, applies <paramref name="transform"/> and writes the result back (or returns the input when nothing changed).
@@ -670,12 +693,13 @@ public static class HookEdits
             || PlaceOf(current) != PlaceOf(updated);
     }
 
-    // The injection point and how many instructions it covers, as Core counts them: what a Modify hook removes and at least one, else one. Null for a hook without an injection index.
+    // The injection point and how many instructions it covers, as Core counts them: what a Modify hook removes or a C# hook replaces, and at least one. Null for a hook without an injection index.
     internal static (int Index, IndexBase Base, int Covered)? PlaceOf(HookDefinition hook) => hook switch
     {
         SimpleHook simple => (simple.InjectionIndex, simple.IndexBase, 1),
         ModifyHook modify => (modify.InjectionIndex, modify.IndexBase, Math.Max(1, modify.RemoveCount)),
         InitOxideHook initialize => (initialize.InjectionIndex, initialize.IndexBase, 1),
+        CSharpHook csharp => (csharp.InjectionIndex, IndexBase.Modified, csharp.Mode == CSharpHookMode.Replace ? Math.Max(1, csharp.ReplaceCount) : 1),
         _ => null,
     };
 

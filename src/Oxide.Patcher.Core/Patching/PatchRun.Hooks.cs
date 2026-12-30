@@ -67,7 +67,7 @@ internal sealed partial class PatchRun
         foreach (var (method, positions) in groups)
         {
             var owners = new InstructionOwners();
-            if (WeaveMethod(assembly, method, positions, hooks, results, byName, owners) is { } rollback)
+            if (WeaveMethod(manifest, assembly, method, positions, results, byName, owners) is { } rollback)
             {
                 hooked.Add((method, owners));
                 var applied = positions.Where(i => results[i]!.Outcome == HookOutcome.Applied).ToList();
@@ -156,9 +156,10 @@ internal sealed partial class PatchRun
     /// The original body is kept (a <see cref="MethodRollback"/>) so that verification can give it back.
     /// </summary>
     /// <returns>The copy of the original body when at least one hook was applied and the method body was replaced; null otherwise.</returns>
-    private MethodRollback? WeaveMethod(AssemblyDefinition assembly, MethodDefinition method, List<int> positions, IReadOnlyList<ResolvedHook> hooks, HookResult?[] results,
+    private MethodRollback? WeaveMethod(ResolvedManifest manifest, AssemblyDefinition assembly, MethodDefinition method, List<int> positions, HookResult?[] results,
         Dictionary<string, int> byName, InstructionOwners owners)
     {
+        var hooks = manifest.Hooks;
         var previewed = ReferenceEquals(method, _previewTarget);
         var weaver = CreateWeaver(method, out var problem);
         if (weaver is null)
@@ -172,7 +173,11 @@ internal sealed partial class PatchRun
             return null;
         }
 
-        var context = new HookApplyContext(assembly, method, weaver, _oxide, _loader, _hooksById, _diagnostics) { Modifiers = _modifiers };
+        var context = new HookApplyContext(assembly, method, weaver, _oxide, _loader, _hooksById, _diagnostics)
+        {
+            Modifiers = _modifiers,
+            NewFields = manifest.Fields,
+        };
         var applied = false;
         foreach (var i in previewed ? PreviewedPositions(positions, hooks) : positions)
         {

@@ -194,7 +194,12 @@ public sealed partial class HookChainViewModel : ObservableObject, IDisposable
         };
     }
 
-    private static string NameOf(HookKind kind) => kind == HookKind.InitializeOxide ? "Initialize Oxide" : kind.ToString();
+    private static string NameOf(HookKind kind) => kind switch
+    {
+        HookKind.InitializeOxide => "Initialize Oxide",
+        HookKind.CSharp => "C#",
+        _ => kind.ToString(),
+    };
 
     // What the bases of the hook of the tab do to it. A disabled base is not found by the engine: the hook stands alone, and what is above it does not reach it.
     private (HookDefinition? Base, string? Warning) Warn(List<HookDefinition> hooks)

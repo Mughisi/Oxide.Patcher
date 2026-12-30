@@ -332,7 +332,63 @@ public sealed class DocsGeneratorTests
         Assert.Equal("OnNormal", Assert.Single(data.Hooks).Name);
     }
 
+    [Fact]
+    public async Task A_csharp_hook_is_documented_with_its_name_method_and_source()
+    {
+        var signature = Sig("Hurt", "System.Boolean", "System.Int32", "System.String");
+        var hook = new CSharpHook(HookId.From(AssemblyFile, "Player", signature, "OnCode [x]"), "OnCode [x]", "OnCode", "Written in C#", "Player",
+            AssemblyFile, "Player", signature, "hash", false, null, null, 0, null)
+        {
+            InjectionIndex = 0,
+            Source = ["if (Interface.CallHook(\"OnCode\", this, amount) != null)", "    return false;"],
+            Usings = ["Oxide.Core"]
+        };
+
+        var (data, diagnostics) = await Generate(Corpus(hook));
+
+        var documented = Assert.Single(data.Hooks);
+        Assert.Equal(DocsHookType.CSharp, documented.Type);
+        Assert.Equal("OnCode [x]", documented.Name);
+        Assert.Equal("OnCode", documented.HookName);
+        Assert.Equal("Written in C#", documented.HookDescription);
+        Assert.Equal("Player", documented.Category);
+        Assert.Equal("Player", documented.TargetType);
+        Assert.Equal("Hurt", documented.MethodData!.MethodName);
+        Assert.Equal("bool", documented.MethodData.ReturnType);
+        Assert.Equal(["amount=int", "reason=string"], Pairs(documented.MethodData.Arguments));
+        Assert.Equal("if (Interface.CallHook(\"OnCode\", this, amount) != null)\n    return false;", documented.Source);
+        Assert.Null(documented.HookParameters);
+        Assert.Null(documented.ReturnTypeOverwrite);
+        Assert.Null(documented.Error);
+        Assert.DoesNotContain(diagnostics.Items, d => d.Severity == Severity.Error);
+
+        var read = Assert.Single(DocsJson.Deserialize(DocsJson.Serialize(data))!.Hooks);
+        Assert.Equal(DocsHookType.CSharp, read.Type);
+        Assert.Equal(documented.Source, read.Source);
+    }
+
     // ------------------------------------------------------------------ hooks that cannot be documented completely
+
+    [Theory]
+    [InlineData(AssemblyFile, "Vanished")]
+    [InlineData("Missing.dll", "Reset")]
+    public async Task A_csharp_hook_without_its_method_or_assembly_still_has_its_source(string assembly, string method)
+    {
+        var signature = Sig(method, "System.Void", "System.Int32");
+        var hook = new CSharpHook(HookId.From(assembly, "Player", signature, "OnCode"), "OnCode", "OnCode", null, null, assembly, "Player", signature, "hash", false, null, null, 0, null)
+        {
+            InjectionIndex = 0,
+            Source = ["int a = 1;", "int b = a;"],
+        };
+
+        var (data, _) = await Generate(Project(Manifest(assembly, [hook])));
+
+        var documented = Assert.Single(data.Hooks);
+        Assert.NotNull(documented.Error);
+        Assert.Null(documented.MethodData);
+        Assert.Equal(DocsHookType.CSharp, documented.Type);
+        Assert.Equal("int a = 1;\nint b = a;", documented.Source);
+    }
 
     [Fact]
     public async Task Hooks_with_a_missing_method_are_listed_with_an_error_not_dropped()
@@ -464,6 +520,7 @@ public sealed class DocsGeneratorTests
         // One Warning says why: the per-hook failures the missing file causes are not repeated.
         var warning = Assert.Single(diagnostics.Items);
         Assert.Equal(DiagnosticCodes.OxideCoreUnavailable, warning.Code);
+        Assert.Contains("Simple and C# hooks", warning.Message, StringComparison.Ordinal);
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.Contains("Oxide.Core.dll", warning.Message, StringComparison.Ordinal);
     }
@@ -562,6 +619,71 @@ public sealed class DocsGeneratorTests
         Assert.DoesNotContain("null", text, StringComparison.Ordinal);
         Assert.DoesNotContain("CodeAfterInjection", text, StringComparison.Ordinal);
         Assert.DoesNotContain("\"Error\"", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_entries_of_simple_and_modify_hooks_are_written_with_exactly_these_bytes()
+    {
+        var simple = Simple("OnSimple", "Player", Sig("Hurt", "System.Boolean", "System.Int32", "System.String")) with
+        {
+            Description = "A simple hook",
+            Category = "Player",
+            ArgumentBehavior = ArgumentBehavior.JustParams,
+            ReturnBehavior = ReturnBehavior.ExitWhenNonNull
+        };
+        var modify = Modify("OnModify", "Player", Sig("Reset", "System.Void", "System.Int32"), "int level : bool",
+            Ins("ldstr", OpType.String, "OnModify"), Ins("pop"));
+
+        var (data, _) = await Generate(Corpus(simple, modify));
+
+        const string expected = """
+            {
+              "Hooks": [
+                {
+                  "Type": 1,
+                  "Name": "OnModify",
+                  "HookName": "OnModify",
+                  "HookParameters": {
+                    "level": "int"
+                  },
+                  "ReturnTypeOverwrite": "bool",
+                  "ReturnBehavior": 3,
+                  "TargetType": "Player",
+                  "Category": "Player",
+                  "MethodData": {
+                    "MethodName": "Reset",
+                    "ReturnType": "void",
+                    "Arguments": {
+                      "level": "int"
+                    }
+                  }
+                },
+                {
+                  "Type": 0,
+                  "Name": "OnSimple",
+                  "HookName": "OnSimple",
+                  "HookDescription": "A simple hook",
+                  "HookParameters": {
+                    "amount": "int",
+                    "reason": "string"
+                  },
+                  "ReturnTypeOverwrite": "bool",
+                  "ReturnBehavior": 4,
+                  "TargetType": "Player",
+                  "Category": "Player",
+                  "MethodData": {
+                    "MethodName": "Hurt",
+                    "ReturnType": "bool",
+                    "Arguments": {
+                      "amount": "int",
+                      "reason": "string"
+                    }
+                  }
+                }
+              ]
+            }
+            """;
+        Assert.Equal(Encoding.UTF8.GetBytes(expected.ReplaceLineEndings("\n")), DocsJson.Serialize(data));
     }
 
     [Fact]

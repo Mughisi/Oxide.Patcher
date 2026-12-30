@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Mono.Cecil;
 
 namespace Oxide.Patcher.Assemblies;
@@ -30,6 +31,26 @@ public static class GameBuildDetector
         var text = version?.ToString() ?? "0.0.0.0";
 
         return buildId is null ? text : text + "+" + buildId;
+    }
+
+    /// <summary>
+    /// The <c>TimeDateStamp</c> in the PE header of a file, which tells one build of an assembly from another: compiling changes it, patching keeps it.
+    /// </summary>
+    /// <param name="image">The bytes of the file.</param>
+    /// <returns>The stamp; 0 when there is none to read, which tells nothing.</returns>
+    public static uint StampOf(ReadOnlySpan<byte> image)
+    {
+        if (image.Length < 0x40 || !image.StartsWith("MZ"u8))
+        {
+            return 0;
+        }
+
+        // The PE signature, the machine and the number of sections come before the stamp.
+        var header = BinaryPrimitives.ReadInt32LittleEndian(image[0x3C..]);
+
+        return header >= 0 && header <= image.Length - 12 && image[header..].StartsWith("PE\0\0"u8)
+            ? BinaryPrimitives.ReadUInt32LittleEndian(image[(header + 8)..])
+            : 0;
     }
 
     private static string? FindBuildId(IEnumerable<CustomAttribute> attributes)

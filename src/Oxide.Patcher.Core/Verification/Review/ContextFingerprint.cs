@@ -12,7 +12,8 @@ namespace Oxide.Patcher.Verification.Review;
 /// <remarks>
 /// <para>
 /// The window is <see cref="WindowBefore"/> instructions before the anchor, the anchor, and <see cref="WindowAfter"/> after it. The anchor is the instruction at
-/// the injection index, or every removed instruction of a Modify hook. Each instruction is a token (see <see cref="ContextTokens"/>);
+/// the injection index, or every instruction a Modify hook removes or a C# hook replaces. C# code that replaces the whole method has the instruction
+/// at its index as well, which says nothing about the rest of the method: the review compares the hash of the method for it instead. Each instruction is a token (see <see cref="ContextTokens"/>);
 /// slots before the first instruction are <c>^</c>, after the last <c>$</c>.
 /// </para>
 /// <para>
@@ -49,7 +50,7 @@ public static class ContextFingerprint
     /// </summary>
     /// <param name="body">The instructions the index counts against.</param>
     /// <param name="injectionIndex">The index of the first anchor instruction.</param>
-    /// <param name="anchorLength">How many instructions form the anchor: 1, or the remove count of a Modify hook that removes more than one.</param>
+    /// <param name="anchorLength">How many instructions form the anchor: 1, or the number of instructions a Modify hook removes or a C# hook replaces when that is more; 1 as well for C# code that replaces the whole method.</param>
     /// <returns>The fingerprint.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="injectionIndex"/> is not the index of an instruction, or <paramref name="anchorLength"/> is below 1.</exception>
     public static string Compute(AnchorBody body, int injectionIndex, int anchorLength = 1) => Compute(body, injectionIndex, anchorLength, WindowBefore);

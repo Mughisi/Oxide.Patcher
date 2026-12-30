@@ -68,6 +68,9 @@
         <DataTrigger Binding="{Binding Kind}" Value="InitializeOxide">
           <Setter Property="Background" Value="{DynamicResource Brush.Chip.InitOxide}" />
         </DataTrigger>
+        <DataTrigger Binding="{Binding Kind}" Value="CSharp">
+          <Setter Property="Background" Value="{DynamicResource Brush.Chip.CSharp}" />
+        </DataTrigger>
       </Style.Triggers>
     </Style>
 
@@ -84,6 +87,9 @@
         </DataTrigger>
         <DataTrigger Binding="{Binding Kind}" Value="InitializeOxide">
           <Setter Property="Text" Value="IO" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Kind}" Value="CSharp">
+          <Setter Property="Text" Value="C#" />
         </DataTrigger>
       </Style.Triggers>
     </Style>

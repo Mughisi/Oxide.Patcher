@@ -106,7 +106,11 @@ internal sealed partial class PatchRun
         }
 
         // What the appliers report was reported when the run applied these hooks.
-        var context = new HookApplyContext(assembly, method.Method, weaver, _oxide, _loader, _hooksById, new DiagnosticList()) { Modifiers = _modifiers };
+        var context = new HookApplyContext(assembly, method.Method, weaver, _oxide, _loader, _hooksById, new DiagnosticList())
+        {
+            Modifiers = _modifiers,
+            NewFields = Manifests[method.Manifest].Fields,
+        };
         foreach (var hook in method.Hooks.Take(count))
         {
             _ct.ThrowIfCancellationRequested();

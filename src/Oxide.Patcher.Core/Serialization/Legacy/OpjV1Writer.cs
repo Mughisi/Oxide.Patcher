@@ -178,6 +178,8 @@ public static class OpjV1Writer
                 return null;
             case InitOxideHook:
                 return null;
+            case CSharpHook:
+                return "the legacy format cannot hold C# source";
             default:
                 return $"the legacy format has no hook kind for {hook.GetType().Name}";
         }

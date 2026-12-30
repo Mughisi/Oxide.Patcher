@@ -22,4 +22,9 @@ public enum HookKind
     /// An <see cref="InitOxideHook"/>: the hook that starts Oxide; it cannot be converted.
     /// </summary>
     InitializeOxide,
+
+    /// <summary>
+    /// A <see cref="CSharpHook"/>: adds C# code to the method, or replaces a part of it; it cannot be converted.
+    /// </summary>
+    CSharp,
 }

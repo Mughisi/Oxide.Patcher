@@ -18,6 +18,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Oxide.Patcher.Authoring\Oxide.Patcher.Authoring.csproj" />
     <ProjectReference Include="..\Oxide.Patcher.Core\Oxide.Patcher.Core.csproj" />
     <ProjectReference Include="..\Oxide.Patcher.Decompile\Oxide.Patcher.Decompile.csproj" />
   </ItemGroup>

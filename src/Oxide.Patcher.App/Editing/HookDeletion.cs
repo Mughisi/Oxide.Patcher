@@ -169,6 +169,7 @@ public static class HookDeletion
         SimpleHook simple => simple.IndexBase == IndexBase.Modified,
         ModifyHook modify => modify.IndexBase == IndexBase.Modified,
         InitOxideHook initialize => initialize.IndexBase == IndexBase.Modified,
+        CSharpHook csharp => csharp.Mode != CSharpHookMode.ReplaceBody,
         _ => false,
     };
 

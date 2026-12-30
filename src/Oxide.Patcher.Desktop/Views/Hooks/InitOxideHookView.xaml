@@ -6,7 +6,7 @@
              xmlns:views="clr-namespace:Oxide.Patcher.Desktop.Views.Hooks"
              behaviors:CommitOn.Editor="{Binding}">
   <!--
-    The editor of the Initialize Oxide hook (the data context is the InitOxideHookViewModel) as cards: "Where" (the line the hook is at),
+    The editor of a hook that has only the fields every hook has (the data context is the InitOxideHookViewModel or the CSharpHookViewModel) as cards: "Where" (the line the hook is at),
     "In scope here" (what the code has there) and "Hook" (the name of the Oxide hook call and what every hook has). The errors are listed under the cards. Typing is checked as it goes and
     applied when a box loses the focus, on Enter and on Ctrl+S; a choice or a switch applies at once. See CommitOn.
   -->

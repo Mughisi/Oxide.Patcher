@@ -27,6 +27,7 @@
   <Color x:Key="Color.Chip.Simple">#7DB4FF</Color>
   <Color x:Key="Color.Chip.Modify">#C792EA</Color>
   <Color x:Key="Color.Chip.InitOxide">#5FD1C2</Color>
+  <Color x:Key="Color.Chip.CSharp">#F78FB3</Color>
   <Color x:Key="Color.CaptionCloseHover">#C42B1C</Color>
 
   <!-- Translucent fills for banners and for the injection row of the original IL (the accent and status colours at about 15 percent over a dark surface). -->
@@ -99,6 +100,7 @@
   <SolidColorBrush x:Key="Brush.Chip.Simple" Color="{StaticResource Color.Chip.Simple}" />
   <SolidColorBrush x:Key="Brush.Chip.Modify" Color="{StaticResource Color.Chip.Modify}" />
   <SolidColorBrush x:Key="Brush.Chip.InitOxide" Color="{StaticResource Color.Chip.InitOxide}" />
+  <SolidColorBrush x:Key="Brush.Chip.CSharp" Color="{StaticResource Color.Chip.CSharp}" />
 
   <!-- The hover colour of the close button in the window controls (the usual red of Windows). -->
   <SolidColorBrush x:Key="Brush.CaptionCloseHover" Color="{StaticResource Color.CaptionCloseHover}" />

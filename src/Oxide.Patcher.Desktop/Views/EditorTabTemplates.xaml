@@ -30,6 +30,12 @@
     </views:HookEditorTabView>
   </DataTemplate>
 
+  <DataTemplate DataType="{x:Type ed:CSharpHookViewModel}">
+    <views:HookEditorTabView SaveCommand="{Binding DataContext.SaveCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+      <views:InitOxideHookView />
+    </views:HookEditorTabView>
+  </DataTemplate>
+
   <DataTemplate DataType="{x:Type edCode:MethodCodeViewModel}">
     <viewsCode:MethodTabView />
   </DataTemplate>

@@ -8,8 +8,8 @@ using Oxide.Patcher.Patching.Weaving;
 namespace Oxide.Patcher.App.Text;
 
 /// <summary>
-/// What a hook reads as in C#, for the places where the decompiled text does not have it: the call a Simple or an Initialize Oxide hook makes, and a comment for a
-/// Modify hook, whose instructions have no C# of their own. It is a description, not decompiled code.
+/// What a hook reads as in C#, for the places where the decompiled text does not have it: the call a Simple or an Initialize Oxide hook makes, a comment for a
+/// Modify hook, whose instructions have no C# of their own, and the code of a C# hook. It is a description, not decompiled code.
 /// </summary>
 public static class HookCodeText
 {
@@ -36,7 +36,22 @@ public static class HookCodeText
             SimpleHook simple => Simple(simple, known),
             ModifyHook modify => [Comment(modify)],
             InitOxideHook => [_interface + ".Initialize();"],
+            CSharpHook csharp => Code(csharp),
             _ => [],
+        };
+    }
+
+    // The code as it was written, under a comment that says what of the method it takes the place of.
+    private static ImmutableArray<string> Code(CSharpHook hook)
+    {
+        var source = hook.Source.IsDefault ? [] : hook.Source;
+        var isEmpty = source.All(string.IsNullOrWhiteSpace);
+
+        return hook.Mode switch
+        {
+            CSharpHookMode.Replace => [(isEmpty ? "// removes " : "// replaces ") + Count(hook.ReplaceCount) + (isEmpty ? string.Empty : " with:"), .. isEmpty ? [] : source],
+            CSharpHookMode.ReplaceBody => [isEmpty ? "// replaces the whole method with nothing" : "// replaces the whole method with:", .. isEmpty ? [] : source],
+            _ => isEmpty ? ["// no code"] : source,
         };
     }
 
@@ -51,9 +66,10 @@ public static class HookCodeText
         return inserted == 0
             ? $"// removes {Count(removed)}, no C# for it"
             : string.Create(CultureInfo.InvariantCulture, $"// replaces {Count(removed)} with {inserted}, no C# for it");
-
-        static string Count(int count) => string.Create(CultureInfo.InvariantCulture, $"{count} IL {(count == 1 ? "instruction" : "instructions")}");
     }
+
+    private static string Count(int count) =>
+        string.Create(CultureInfo.InvariantCulture, $"{count} IL {(count == 1 ? "instruction" : "instructions")}");
 
     private static ImmutableArray<string> Simple(SimpleHook hook, ImmutableArray<ScopeSymbol> scope)
     {

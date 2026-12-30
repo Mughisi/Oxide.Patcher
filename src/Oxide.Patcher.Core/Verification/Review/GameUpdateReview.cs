@@ -31,6 +31,14 @@ namespace Oxide.Patcher.Verification.Review;
 /// <b>Clones.</b> A clone is reviewed after its base, and is <see cref="ReviewStatus.BaseUnresolved"/> when the base has no confident position. Other hooks
 /// counted after an unresolved hook of their method are at best <see cref="ReviewStatus.LowConfidence"/>.
 /// </para>
+/// <para>
+/// <b>Whole methods.</b> C# code that replaces a whole method has no place in it to look for. When the method changed it is <see cref="ReviewStatus.LowConfidence"/> without
+/// proposals: a person decides whether the code has to follow the change.
+/// </para>
+/// <para>
+/// <b>Locals.</b> C# code that uses locals of a method that changed is at best <see cref="ReviewStatus.LowConfidence"/>, with its proposals: the context finds the place of the
+/// code, but not whether the number of a local still stands for the same variable.
+/// </para>
 /// <para>A hook kind without an injection index is <see cref="ReviewStatus.NotApplicable"/>.</para>
 /// </remarks>
 public sealed class GameUpdateReview
@@ -45,7 +53,7 @@ public sealed class GameUpdateReview
     private readonly ICandidateFinder _candidates;
 
     /// <summary>
-    /// Creates a review with the shipped appliers, a <see cref="Reanchorer"/> and a <see cref="CandidateFinder"/>.
+    /// Creates a review that does not replay C# hooks, with the other appliers, a <see cref="Reanchorer"/> and a <see cref="CandidateFinder"/>.
     /// </summary>
     public GameUpdateReview()
         : this(ReplayServices.DefaultAppliers(), new Reanchorer(), new CandidateFinder())
@@ -217,12 +225,18 @@ public sealed class GameUpdateReview
                 return;
             }
 
+            (old is null ? _services : _currentServices.Value).AddFields(manifest, assembly);
+            if (old is not null)
+            {
+                _services.AddFields(manifest, old);
+            }
+
             var statusByName = new Dictionary<string, ReviewStatus>(StringComparer.Ordinal);
             foreach (var group in groups)
             {
                 _ct.ThrowIfCancellationRequested();
 
-                ReviewMethod(assembly, group, old, oldIndex, hooks, results, statusByName);
+                ReviewMethod(assembly, group, old, oldIndex, manifest, results, statusByName);
             }
 
             foreach (var (position, reason) in missing)
@@ -235,10 +249,11 @@ public sealed class GameUpdateReview
             _reviews.AddRange(results!);
         }
 
-        private void ReviewMethod(AssemblyDefinition assembly, MethodGroup group, AssemblyDefinition? old, AssemblyIndex? oldIndex, ImmutableArray<ResolvedHook> hooks,
+        private void ReviewMethod(AssemblyDefinition assembly, MethodGroup group, AssemblyDefinition? old, AssemblyIndex? oldIndex, ResolvedManifest manifest,
             HookReview?[] results, Dictionary<string, ReviewStatus> statusByName)
         {
-            var replay = MethodReplay.Begin(assembly, group.Method, old is null ? _services : _currentServices.Value, out var problem);
+            var hooks = manifest.Hooks;
+            var replay = MethodReplay.Begin(assembly, manifest.Fields, group.Method, old is null ? _services : _currentServices.Value, out var problem);
             if (replay is null)
             {
                 foreach (var position in group.Positions)
@@ -252,7 +267,7 @@ public sealed class GameUpdateReview
                 return;
             }
 
-            var oldReplay = OldReplay(old, oldIndex, group, hooks);
+            var oldReplay = OldReplay(old, oldIndex, group, manifest);
             var unresolved = new List<(string Name, int Index)>();
             foreach (var position in group.Positions)
             {
@@ -262,17 +277,17 @@ public sealed class GameUpdateReview
             }
         }
 
-        private MethodReplay? OldReplay(AssemblyDefinition? old, AssemblyIndex? oldIndex, MethodGroup group, ImmutableArray<ResolvedHook> hooks)
+        private MethodReplay? OldReplay(AssemblyDefinition? old, AssemblyIndex? oldIndex, MethodGroup group, ResolvedManifest manifest)
         {
             if (old is null || oldIndex is null)
             {
                 return null;
             }
 
-            var first = hooks[group.Positions[0]].Hook;
+            var first = manifest.Hooks[group.Positions[0]].Hook;
             try
             {
-                return oldIndex.FindMethod(first.TypeName, first.Signature) is { } method ? MethodReplay.Begin(old, method, _services, out _) : null;
+                return oldIndex.FindMethod(first.TypeName, first.Signature) is { } method ? MethodReplay.Begin(old, manifest.Fields, method, _services, out _) : null;
             }
 #pragma warning disable CA1031 // Without the old method, hooks without a fingerprint simply get none.
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -307,6 +322,20 @@ public sealed class GameUpdateReview
                     ? (ReviewStatus.CannotApply, $"The method body has the stored hash, but the hook is outside it at index {stored}: {misfit} A person picks the new index.", (int?)null)
                     : (ReviewStatus.Unchanged, "The method body still has the stored hash.", stored);
             }
+            else if (HookAnchors.ReplacesMethod(hook))
+            {
+                applyAt = stored;
+                if (string.Equals(hook.MsilHash, replay.Hash, StringComparison.Ordinal))
+                {
+                    (status, reason) = (ReviewStatus.Confirmed, "The hook is flagged, but the method this code replaces still has the stored hash.");
+                    proposals = [new AnchorProposal(stored, 1, "the code replaces the whole method, which is unchanged", 1)];
+                }
+                else
+                {
+                    (status, reason) = (ReviewStatus.LowConfidence,
+                        "The method this code replaces was changed, and patching drops that change. A person compares the two and then keeps the hook or changes its code.");
+                }
+            }
             else if (fingerprint is null)
             {
                 var why = string.Equals(hook.MsilHash, replay.Hash, StringComparison.Ordinal)
@@ -321,20 +350,28 @@ public sealed class GameUpdateReview
                 applyAt = proposals.IsDefaultOrEmpty ? null : proposals[0].InjectionIndex;
             }
 
+            // The context finds the place, not the variables: another one can have the number of a local, and its type.
+            if (hook is CSharpHook csharp && HookAnchors.ReadsLocals(hook) && !string.Equals(hook.MsilHash, replay.Hash, StringComparison.Ordinal))
+            {
+                var isOne = csharp.Locals.Length == 1;
+                status = status is ReviewStatus.Confirmed or ReviewStatus.Moved ? ReviewStatus.LowConfidence : status;
+                reason = $"The code reads {HookAnchors.LocalsOf(csharp)}. The method changed; check that {(isOne ? "it is still the same variable" : "they are still the same variables")}. " + reason;
+            }
+
             if (hook.BaseHookName is { } baseName && statusByName.TryGetValue(baseName, out var baseStatus) && !IsResolved(baseStatus))
             {
                 (status, reason) = (ReviewStatus.BaseUnresolved, $"Its base hook '{baseName}' is {baseStatus}: review the base first. " + reason);
             }
             // Approximate: the index of an unresolved hook and this hook's index are compared as if they counted the same body, but each counts the woven
             // body at its own turn of the replay, so this only catches the plain cases.
-            else if (status is ReviewStatus.Confirmed or ReviewStatus.Moved && indexBase == IndexBase.Modified &&
+            else if (status is ReviewStatus.Confirmed or ReviewStatus.Moved && indexBase == IndexBase.Modified && !HookAnchors.ReplacesMethod(hook) &&
                 unresolved.Where(u => u.Index <= (applyAt ?? stored)).Select(u => u.Name).ToList() is { Count: > 0 } before)
             {
                 (status, reason) = (ReviewStatus.LowConfidence, $"Counted after the unresolved earlier hook(s) {string.Join(", ", before.Select(n => $"'{n}'"))} of the method. " + reason);
             }
 
             string? newFingerprint = null;
-            if (applyAt is { } at && status != ReviewStatus.Unchanged)
+            if (applyAt is { } at && status != ReviewStatus.Unchanged && !HookAnchors.ReplacesMethod(hook))
             {
                 newFingerprint = ContextFingerprint.ComputeDistinct(body, at, anchorLength);
             }
@@ -345,7 +382,12 @@ public sealed class GameUpdateReview
             var notApplied = true;
             if (applyAt is { } index)
             {
-                notApplied = replay.Apply(HookAnchors.WithIndex(hook, index)) is not null;
+                var problem = replay.Apply(HookAnchors.WithIndex(hook, index));
+                notApplied = problem is not null;
+                if (notApplied)
+                {
+                    reason += $" The hook did not apply when it was tried: {problem}";
+                }
             }
             else
             {
@@ -354,7 +396,7 @@ public sealed class GameUpdateReview
 
             if (notApplied || !IsResolved(status))
             {
-                unresolved.Add((hook.Name, applyAt ?? stored));
+                unresolved.Add((hook.Name, HookAnchors.ReplacesMethod(hook) ? 0 : applyAt ?? stored));
             }
 
             return Review(hook, status, reason, proposals, [], replay.Hash, newFingerprint) with { Misfits = misfits };

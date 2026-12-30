@@ -11,6 +11,8 @@
     <Description>Oxide Patcher desktop application (WPF): views, dialogs and the composition root.</Description>
     <!-- The patcher's own icon, as the old patcher had it. Windows shows it for the program file and, as the windows set none of their own, on the taskbar. -->
     <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
+    <!-- The messages of the C# compiler come in English only, like the rest of the app. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup>

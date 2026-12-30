@@ -34,15 +34,17 @@ internal static class AssemblyReading
 
     /// <summary>
     /// Parses an assembly image held in memory. Resolution of its references goes through <paramref name="resolver"/> and types imported
-    /// into it keep pointing at the facade assemblies it already references.
+    /// into it keep pointing at the facade assemblies it already references. <paramref name="metadata"/> replaces the way Cecil finds the
+    /// definition of a referenced type.
     /// </summary>
     /// <returns>The assembly, or null with a message when the bytes are not a readable assembly.</returns>
-    public static AssemblyDefinition? TryRead(byte[] image, IAssemblyResolver resolver, out string? error)
+    public static AssemblyDefinition? TryRead(byte[] image, IAssemblyResolver resolver, out string? error, IMetadataResolver? metadata = null)
     {
         var parameters = new ReaderParameters
         {
             AssemblyResolver = resolver,
-            MetadataImporterProvider = new FacadeImporterProvider()
+            MetadataImporterProvider = new FacadeImporterProvider(),
+            MetadataResolver = metadata
         };
 
         try

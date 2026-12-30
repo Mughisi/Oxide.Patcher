@@ -30,7 +30,7 @@ public sealed class MethodPreviewService : IMethodPreviewService, IDisposable
 
     // A null logger: the lines of a preview would be taken for those of a patch run.
     private readonly MethodPreviewer _previewer = new(
-        [new SimpleHookApplier(), new ModifyHookApplier(), new InitOxideHookApplier()],
+        HookAppliers.Create(),
         new FieldInjector(),
         NullLogger<PatchEngine>.Instance);
 

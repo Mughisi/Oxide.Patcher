@@ -510,6 +510,128 @@ public sealed class GameUpdateReviewTests
         Assert.Equal([expected == ReviewStatus.Unchanged ? HookOutcome.Applied : HookOutcome.Failed], Outcomes(patched));
     }
 
+    [Theory]
+    [InlineData(CSharpHookMode.Replace, 2, 0, ReviewStatus.Unchanged)]
+    [InlineData(CSharpHookMode.Replace, 3, 0, ReviewStatus.CannotApply)]
+    [InlineData(CSharpHookMode.Insert, 3, 0, ReviewStatus.Unchanged)]
+    [InlineData(CSharpHookMode.Insert, 0, 2, ReviewStatus.CannotApply)]
+    public async Task CSharp_code_that_replaces_more_than_its_unchanged_method_has_is_not_Unchanged(CSharpHookMode mode, int replaceCount, int further, ReviewStatus expected)
+    {
+        var store = Store((Assembly, Game(_run)));
+        var signature = Signature("Run");
+        var hook = new CSharpHook(HookId.From(Assembly, "Game", signature, "Replaces"), "Replaces", "Replaces", null, null, Assembly, "Game", signature,
+            MethodHasher.Hash(Vanilla(store)), false, null, null, 0, null)
+        {
+            InjectionIndex = Vanilla(store).Body.Instructions.Count - 2 + further,
+            Mode = mode,
+            ReplaceCount = replaceCount,
+        };
+
+        var review = Assert.Single((await Review(Project(Manifest(Assembly, [hook])), store)).Hooks);
+
+        Assert.Equal(expected, review.Status);
+    }
+
+    // Code that takes the place of the whole of Run.
+    private static CSharpHook WholeMethod(EngineStore store, int index = 0) =>
+        new(HookId.From(Assembly, "Game", Signature("Run"), "Whole"), "Whole", "Whole", null, null, Assembly, "Game", Signature("Run"), MethodHasher.Hash(Vanilla(store)), false, null, null, 0, null)
+        {
+            InjectionIndex = index,
+            Mode = CSharpHookMode.ReplaceBody,
+        };
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Code_that_replaces_a_changed_method_is_for_a_person_to_decide_and_then_quiet(bool stamped)
+    {
+        var old = Store((Assembly, Game(_run)));
+        var hook = stamped ? Stamped(old, WholeMethod(old))[0] : WholeMethod(old);
+        Assert.Equal(stamped, hook.ContextFingerprint is not null);
+
+        // The start of the method, all the context there is of the hook, stays the same.
+        var updated = Store((Assembly, Game(_run + " X();")));
+
+        var review = Assert.Single((await Review(Project(Manifest(Assembly, [hook])), updated)).Hooks);
+
+        Assert.Equal(ReviewStatus.LowConfidence, review.Status);
+        Assert.Contains("the method this code replaces was changed", review.Reason, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(review.Proposals);
+        Assert.Empty(review.Misfits);
+        Assert.Null(review.Fingerprint);
+
+        var accepted = Stamped(updated, hook with { MsilHash = review.CurrentHash!, ContextFingerprint = null });
+
+        Assert.Equal(ReviewStatus.Unchanged, Assert.Single((await Review(Project(Manifest(Assembly, accepted)), updated)).Hooks).Status);
+    }
+
+    [Fact]
+    public async Task Code_that_replaces_a_changed_method_is_not_confirmed_from_the_old_build_either()
+    {
+        var hook = WholeMethod(Store((Assembly, Game(_run))));
+
+        var report = await Review(Project(Manifest(Assembly, [hook])), StaleOriginal(_run, _run + " X();"), new ReviewOptions(StaleOriginalPolicy.CompareWithCurrentAssembly));
+
+        Assert.Equal(ReviewStatus.LowConfidence, Assert.Single(report.Hooks).Status);
+    }
+
+    [Fact]
+    public async Task A_hook_behind_code_that_replaces_a_changed_method_waits_for_it_wherever_it_is()
+    {
+        var old = Store((Assembly, Game(_run)));
+        var hooks = Stamped(old, WholeMethod(old, index: 9), RunHook(old, "Start", "A", order: 1));
+
+        var report = await Review(Project(Manifest(Assembly, hooks)), Store((Assembly, Game(_run + " X();"))));
+
+        Assert.Equal([ReviewStatus.LowConfidence, ReviewStatus.LowConfidence], report.Hooks.Select(h => h.Status));
+    }
+
+    [Fact]
+    public async Task Flagged_code_that_replaces_an_unchanged_method_is_Confirmed()
+    {
+        var store = Store((Assembly, Game(_run)));
+
+        var review = Assert.Single((await Review(Project(Manifest(Assembly, [WholeMethod(store) with { Flagged = true, FlagReason = "flagged" }])), store)).Hooks);
+
+        Assert.Equal(ReviewStatus.Confirmed, review.Status);
+        Assert.Equal(0, Assert.Single(review.Proposals).InjectionIndex);
+    }
+
+    [Theory]
+    [InlineData(true, false, false, ReviewStatus.LowConfidence)]
+    [InlineData(true, false, true, ReviewStatus.LowConfidence)]
+    [InlineData(false, false, false, ReviewStatus.Moved)]
+    [InlineData(true, true, false, ReviewStatus.Confirmed)]
+    public async Task Code_that_reads_locals_of_a_changed_method_is_for_a_person_to_decide(bool readsLocals, bool isUnchanged, bool hasNoHash, ReviewStatus expected)
+    {
+        var old = Store((Assembly, Game(_run)));
+        var hook = Stamped(old, WholeMethod(old) with
+        {
+            Mode = CSharpHookMode.Insert,
+            InjectionIndex = IndexOfCall(Vanilla(old), "Anchor"),
+            Locals = readsLocals ? [new SnippetLocal("alive", 0, "System.Boolean"), new SnippetLocal("count", 2, "System.Int32", "held")] : [],
+        })[0];
+        hook = hook with { Flagged = isUnchanged, MsilHash = hasNoHash ? string.Empty : hook.MsilHash };
+        var store = isUnchanged ? old : Store((Assembly, Game(_moved)));
+
+        var review = Assert.Single((await Review(Project(Manifest(Assembly, [hook])), store)).Hooks);
+
+        Assert.Equal(expected, review.Status);
+        Assert.Equal(IndexOfCall(Vanilla(store), "Anchor"), review.Proposals[0].InjectionIndex);
+        Assert.NotNull(review.Fingerprint);
+        Assert.Equal(expected == ReviewStatus.LowConfidence, review.Reason.Contains("The code reads alive (local 0), count (local 2, field held).", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(500)]
+    public async Task The_index_of_code_that_replaces_the_whole_method_is_not_judged(int index)
+    {
+        var store = Store((Assembly, Game(_run)));
+
+        Assert.Equal(ReviewStatus.Unchanged, Assert.Single((await Review(Project(Manifest(Assembly, [WholeMethod(store, index)])), store)).Hooks).Status);
+    }
+
     [Fact]
     public async Task A_missing_Oxide_Core_is_reported_once_when_hooks_need_it_for_the_replay()
     {

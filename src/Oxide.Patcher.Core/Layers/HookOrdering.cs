@@ -324,6 +324,11 @@ internal static class HookOrdering
                 indexBase = init.IndexBase;
 
                 return true;
+            case CSharpHook csharp:
+                index = csharp.InjectionIndex;
+                indexBase = IndexBase.Modified;
+
+                return true;
             default:
                 index = 0;
                 indexBase = default;

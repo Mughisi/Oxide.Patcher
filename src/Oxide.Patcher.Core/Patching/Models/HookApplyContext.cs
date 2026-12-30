@@ -29,4 +29,9 @@ public sealed record HookApplyContext(
     /// The modifiers the run applies (the engine applies them after the hooks): what they make accessible counts as accessible.
     /// </summary>
     public IReadOnlyList<ModifierDefinition> Modifiers { get; init; } = [];
+
+    /// <summary>
+    /// The new fields of the manifest of <see cref="Assembly"/>, the same for every hook of the assembly in one run. The engine adds them before any hook is applied.
+    /// </summary>
+    public IReadOnlyList<NewField> NewFields { get; init; } = [];
 }

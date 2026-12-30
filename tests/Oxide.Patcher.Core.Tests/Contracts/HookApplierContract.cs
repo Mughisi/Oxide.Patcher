@@ -52,7 +52,7 @@ public abstract class HookApplierContract
     public void An_applied_hook_returns_its_own_id_and_name_with_no_reason()
     {
         var hook = CreateHook(0);
-        var run = HookHarness.Run(_source, "C", "Iv", [hook]);
+        var run = HookHarness.Run(_source, "C", "Iv", [hook], applier: CreateApplier());
 
         var result = Assert.Single(run.Results);
         Assert.Equal(HookOutcome.Applied, result.Outcome);
@@ -68,7 +68,7 @@ public abstract class HookApplierContract
     public void An_index_outside_the_body_is_a_Failed_result_with_a_reason_and_a_diagnostic_and_changes_nothing(int index)
     {
         var hook = CreateHook(index);
-        var run = HookHarness.Run(_source, "C", "Iv", [hook]);
+        var run = HookHarness.Run(_source, "C", "Iv", [hook], applier: CreateApplier());
 
         var result = Assert.Single(run.Results);
         Assert.Equal(HookOutcome.Failed, result.Outcome);
@@ -82,7 +82,7 @@ public abstract class HookApplierContract
     public void A_hook_of_another_kind_is_refused_with_a_result_not_an_exception_and_the_weaver_is_untouched()
     {
         var applier = CreateApplier();
-        var run = HookHarness.Run(_source, "C", "Iv", [CreateHook(0)]);
+        var run = HookHarness.Run(_source, "C", "Iv", [CreateHook(0)], applier: applier);
         var weaver = run.Weaver;
         var before = weaver.Instructions.Count;
         var context = new HookApplyContext(run.Assembly, run.Method, weaver, null, new AssemblyLoader(run.Store, new DiagnosticList()), new Dictionary<HookId, HookDefinition>(), new DiagnosticList());

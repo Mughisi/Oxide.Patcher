@@ -228,6 +228,35 @@ public sealed class OpjV1ExportTests
     }
 
     [Fact]
+    public void The_old_format_leaves_a_csharp_hook_out_and_says_why()
+    {
+        var export = Export([Simple("M", "Before", 0), Snippet("M", "Snippet", 0, 1), Simple("M", "B", 5, 2), Simple("N", "Elsewhere", 5, 3)]);
+
+        Assert.Equal(["Before", "Elsewhere"], export.Names);
+        Assert.Contains("C# source", export.ReasonOf("Snippet"), StringComparison.Ordinal);
+        Assert.Contains("'Snippet'", export.ReasonOf("B"), StringComparison.Ordinal);
+        SamePatch(export);
+    }
+
+    [Theory]
+    [InlineData(CSharpHookMode.Insert, true)]
+    [InlineData(CSharpHookMode.Replace, false)]
+    [InlineData(CSharpHookMode.ReplaceBody, false)]
+    public void An_original_index_goes_with_a_left_out_csharp_hook_that_removes_instructions(CSharpHookMode mode, bool stays)
+    {
+        var export = Export([Snippet("M", "Snippet", 0) with { Mode = mode }, Simple("M", "Mine", 5, 1) with { IndexBase = IndexBase.Original }]);
+
+        Assert.Equal(stays ? ["Mine"] : [], export.Names);
+    }
+
+    private static CSharpHook Snippet(string method, string name, int index, int order = 0) =>
+        new(new HookId("id-" + name), name, name, null, null, Assembly, "Holder", SignatureOf(method), string.Empty, false, null, null, order, null)
+        {
+            InjectionIndex = index,
+            Source = ["Counter++;"]
+        };
+
+    [Fact]
     public void A_clone_of_a_left_out_hook_takes_the_hooks_that_count_it_along()
     {
         var export = Export([Wide("M", "Wide", 0), Simple("N", "Clone", 0, 1, "Wide"), Simple("N", "B", 5, 2)]);

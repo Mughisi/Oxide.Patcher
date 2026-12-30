@@ -456,6 +456,7 @@ public sealed partial class EditorViewModel : ObservableObject, IDisposable
         {
             HookKind.Simple => new SimpleHookEditorViewModel(id, Session, ApplyEdit, _dialogs, _clock) { OriginalCode = CreateCodePane(id), OriginalIl = CreateLoneIlViewer(id), Announce = Announce },
             HookKind.Modify => new ModifyHookEditorViewModel(id, Session, ApplyEdit, _dialogs) { OriginalCode = CreateCodePane(id), OriginalIl = CreateLoneIlViewer(id), Announce = Announce },
+            HookKind.CSharp => new CSharpHookViewModel(id, Session, ApplyEdit, _dialogs) { OriginalCode = CreateCodePane(id), OriginalIl = CreateLoneIlViewer(id), Announce = Announce },
             _ => new InitOxideHookViewModel(id, Session, ApplyEdit, _dialogs) { OriginalCode = CreateCodePane(id), Announce = Announce },
         };
 

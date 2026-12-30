@@ -209,6 +209,7 @@ public static class UpdateDecisions
         SimpleHook simple => simple with { InjectionIndex = index },
         ModifyHook modify => modify with { InjectionIndex = index },
         InitOxideHook initialize => initialize with { InjectionIndex = index },
+        CSharpHook csharp => csharp with { InjectionIndex = index },
         _ => hook,
     };
 

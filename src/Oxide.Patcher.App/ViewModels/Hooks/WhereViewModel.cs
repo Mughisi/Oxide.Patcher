@@ -89,7 +89,7 @@ public sealed partial class WhereViewModel : ObservableObject
     public bool IsNumbered => !ShowsLine;
 
     /// <summary>
-    /// By line <c>line 4</c>, or "no line" when the hook has none; by number <c>#7</c>.
+    /// By line <c>line 4</c>, or "no line" when the hook has none; by number <c>#7</c>; "the whole method" for C# code that replaces it.
     /// </summary>
     [ObservableProperty]
     public partial string PositionText { get; private set; }
@@ -233,7 +233,7 @@ public sealed partial class WhereViewModel : ObservableObject
         var hook = HookEdits.Find(_session.Project, _id)?.Hook;
         // Whether the hook's number counts earlier hooks that the code shown does not have, all of them or one.
         var earlier = hook is not null && (_code?.RowsWithHooks is null ? CountsEarlierHooks(hook) : _code.LacksEarlierHooks && BaseOf(hook) == IndexBase.Modified);
-        if (_kind != HookKind.Modify && hook is not null && _code is { IsPlaced: true, Decompiled: { NoMapReason: null, Statements.IsEmpty: false } code } && !_isIndexWrong() && !earlier)
+        if (hook is not (null or ModifyHook or CSharpHook { Mode: not CSharpHookMode.Insert }) && _code is { IsPlaced: true, Decompiled: { NoMapReason: null, Statements.IsEmpty: false } code } && !_isIndexWrong() && !earlier)
         {
             ShowStatement(hook, code);
         }
@@ -345,7 +345,8 @@ public sealed partial class WhereViewModel : ObservableObject
         // The number, the instruction and the arrows are those of the body that is shown.
         var shown = _code is null ? IndexOf(hook) : _code.ShownIndexOf(hook).Index;
         var count = _code?.Il.Rows.Length ?? 0;
-        var canEdit = _canEdit() && _code?.IsReading != true;
+        var isWhole = hook is CSharpHook { Mode: CSharpHookMode.ReplaceBody };
+        var canEdit = _canEdit() && _code?.IsReading != true && !isWhole;
         PositionText = string.Create(CultureInfo.InvariantCulture, $"#{NumberOf(hook)}");
 
         // One instruction at a time, and never further out of the instructions that are known to be there: those of the body that is shown. An index that counts earlier hooks' instructions
@@ -367,6 +368,17 @@ public sealed partial class WhereViewModel : ObservableObject
         var counts = earlier ? _countsEarlierHooks
             : _code is not null && shown is null ? BaseOf(hook) == IndexBase.Original ? _countsTheGame : _countsTheHooks
             : _code?.RowsWithHooks is null && BaseOf(hook) == IndexBase.Original && _code?.EarlierHooksChangeBody() == true ? _countsTheGame : null;
+
+        if (isWhole)
+        {
+            PositionText = "the whole method";
+            IsTargetCode = false;
+            TargetText = string.Empty;
+            TargetToolTip = null;
+            Note = "The code of this hook replaces the whole method.";
+
+            return;
+        }
 
         // The IL viewer marks an instruction only for an index that has a place in the original body; without that mark nothing is shown as the hook's instruction.
         if (_code is { Il: { InjectionIndex: { } marked, Rows: var rows } } && marked < rows.Length && shown == marked)
@@ -409,7 +421,7 @@ public sealed partial class WhereViewModel : ObservableObject
     }
 
     private bool CountsEarlierHooks(HookDefinition hook) =>
-        hook is SimpleHook { IndexBase: IndexBase.Modified } or ModifyHook { IndexBase: IndexBase.Modified } or InitOxideHook { IndexBase: IndexBase.Modified }
+        hook is SimpleHook { IndexBase: IndexBase.Modified } or ModifyHook { IndexBase: IndexBase.Modified } or InitOxideHook { IndexBase: IndexBase.Modified } or CSharpHook
         && HookCodeMapper.WhyIndexHasNoPlace(hook, MethodHooks.On(_session, MethodKey.Of(hook))) is not null;
 
     // Whether a place of the body that is shown has an index to be stored as.
@@ -453,13 +465,19 @@ public sealed partial class WhereViewModel : ObservableObject
 
     private static string Sentences(params ReadOnlySpan<string?> sentences) => string.Join(' ', sentences.ToArray().OfType<string>());
 
-    private static int RemovedBy(HookDefinition hook) => hook is ModifyHook modify ? modify.RemoveCount : 0;
+    private static int RemovedBy(HookDefinition hook) => hook switch
+    {
+        ModifyHook modify => modify.RemoveCount,
+        CSharpHook { Mode: CSharpHookMode.Replace } csharp => csharp.ReplaceCount,
+        _ => 0,
+    };
 
     internal static int IndexOf(HookDefinition hook) => hook switch
     {
         SimpleHook simple => simple.InjectionIndex,
         ModifyHook modify => modify.InjectionIndex,
         InitOxideHook initialize => initialize.InjectionIndex,
+        CSharpHook csharp => csharp.InjectionIndex,
         _ => 0,
     };
 

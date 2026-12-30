@@ -2040,7 +2040,17 @@ public sealed partial class MethodCodeViewModel : ObservableObject, IDisposable
 
         // The code the hook goes into, which is not the one shown where the earlier hooks are left out of that.
         var under = earlier ? _previewed!.Code! : _read.Code!;
-        var removed = own is ModifyHook modify ? modify.RemoveCount : 0;
+        if (own is CSharpHook { Mode: CSharpHookMode.ReplaceBody })
+        {
+            return (true, [], !string.Equals(under.Text, after.Text, StringComparison.Ordinal));
+        }
+
+        var removed = own switch
+        {
+            ModifyHook modify => modify.RemoveCount,
+            CSharpHook { Mode: CSharpHookMode.Replace } csharp => csharp.ReplaceCount,
+            _ => 0,
+        };
         var inserted = with.Rows.Count(each => each.Hook == own.Id);
         var index = inserted > 0 ? with.Rows.TakeWhile(each => each.Hook != own.Id).Count() : at;
         var afterShows = StatementChange.Differs(under, after, index, removed, inserted);

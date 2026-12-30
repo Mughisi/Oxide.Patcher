@@ -66,11 +66,13 @@ public static class OpjV2Writer
     {
         var simple = hook as SimpleHook;
         var modify = hook as ModifyHook;
+        var csharp = hook as CSharpHook;
         var (injectionIndex, indexBase) = hook switch
         {
-            SimpleHook h => (h.InjectionIndex, h.IndexBase),
+            SimpleHook h => (h.InjectionIndex, (IndexBase?)h.IndexBase),
             ModifyHook h => (h.InjectionIndex, h.IndexBase),
             InitOxideHook h => (h.InjectionIndex, h.IndexBase),
+            CSharpHook h => (h.InjectionIndex, null),
             _ => throw new InvalidOperationException($"The hook type {hook.GetType().Name} has no entry in the .opj hook type table.")
         };
 
@@ -99,7 +101,7 @@ public static class OpjV2Writer
             ContextFingerprint = hook.ContextFingerprint,
             Disabled = hook.Disabled ? true : null,
             InjectionIndex = injectionIndex,
-            IndexBase = indexBase.ToString(),
+            IndexBase = indexBase?.ToString(),
             ReturnBehavior = simple?.ReturnBehavior.ToString(),
             ArgumentBehavior = simple?.ArgumentBehavior.ToString(),
             ArgumentString = simple?.ArgumentString,
@@ -108,9 +110,22 @@ public static class OpjV2Writer
                 : null,
             RemoveCount = modify?.RemoveCount,
             ArgumentOverride = modify?.ArgumentOverride,
-            Instructions = modify is null ? null : [.. Items(modify.Instructions).Select(ToDto)]
+            Instructions = modify is null ? null : [.. Items(modify.Instructions).Select(ToDto)],
+            Mode = csharp?.Mode.ToString(),
+            ReplaceCount = csharp?.ReplaceCount,
+            Usings = csharp is null ? null : Items(csharp.Usings),
+            Locals = csharp is null ? null : [.. Items(csharp.Locals).Select(ToDto)],
+            Source = csharp is null ? null : Items(csharp.Source)
         };
     }
+
+    private static SnippetLocalDto ToDto(SnippetLocal local) => new()
+    {
+        Name = local.Name,
+        Index = local.Index,
+        Type = local.Type,
+        Field = local.Field
+    };
 
     private static InstructionDto ToDto(InstructionData instruction) => new()
     {

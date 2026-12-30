@@ -11,13 +11,13 @@ namespace Oxide.Patcher.App.Services;
 internal static class PatchEngineFactory
 {
     /// <summary>
-    /// The engine with all three hook appliers, the modifier applier, the field injector and ILVerify (<see cref="IlVerifierFactory"/>).
+    /// The engine with the hook appliers of the app (<see cref="HookAppliers"/>), the modifier applier, the field injector and ILVerify (<see cref="IlVerifierFactory"/>).
     /// </summary>
     /// <param name="logger">Receives the engine's log lines.</param>
     /// <returns>A new engine; no state survives from one run to the next.</returns>
     public static PatchEngine Create(ILogger<PatchEngine> logger) =>
         new(
-            [new SimpleHookApplier(), new ModifyHookApplier(), new InitOxideHookApplier()],
+            HookAppliers.Create(),
             new ModifierApplier(),
             new FieldInjector(),
             new IlVerifierFactory(),

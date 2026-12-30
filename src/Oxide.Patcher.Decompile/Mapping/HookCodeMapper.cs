@@ -184,6 +184,7 @@ public static class HookCodeMapper
         SimpleHook simple => (simple.InjectionIndex, simple.IndexBase),
         ModifyHook modify => (modify.InjectionIndex, modify.IndexBase),
         InitOxideHook initialize => (initialize.InjectionIndex, initialize.IndexBase),
+        CSharpHook csharp => (csharp.InjectionIndex, IndexBase.Modified),
         _ => null
     };
 

@@ -103,6 +103,23 @@ public sealed class SourceAssemblyResolver : IAssemblyResolver
     {
     }
 
+    /// <summary>
+    /// The dll files references are looked up among, in the order of the folders they are looked up in. Within a folder shorter names come first, so that of two files
+    /// with one assembly name a renamed copy (<c>X - Copy.dll</c>) stands behind the file itself.
+    /// </summary>
+    internal IReadOnlyList<string> EnumerateLibraries()
+    {
+        List<string> directories;
+        lock (_gate)
+        {
+            directories = [string.Empty, .. RuntimeDirectories().Select(static directory => directory + "/")];
+        }
+
+        var files = _source.EnumerateFiles("*.dll").OrderBy(static file => file.Length).ThenBy(static file => file, StringComparer.Ordinal).ToList();
+
+        return [.. directories.SelectMany(directory => files.Where(file => file.LastIndexOf('/') + 1 == directory.Length && file.StartsWith(directory, StringComparison.Ordinal)))];
+    }
+
     private IEnumerable<string> Candidates(string name)
     {
         yield return name + ".dll";

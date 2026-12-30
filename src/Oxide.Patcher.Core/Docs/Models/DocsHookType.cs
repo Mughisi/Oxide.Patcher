@@ -13,5 +13,10 @@ public enum DocsHookType
     /// <summary>
     /// A Modify hook (raw instructions).
     /// </summary>
-    Modify
+    Modify,
+
+    /// <summary>
+    /// A C# hook (source compiled into the method). The legacy file has no such kind.
+    /// </summary>
+    CSharp
 }

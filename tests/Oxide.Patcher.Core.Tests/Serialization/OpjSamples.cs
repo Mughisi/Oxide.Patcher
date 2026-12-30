@@ -40,6 +40,25 @@ internal static class OpjSamples
             ]
         };
 
+    public static CSharpHook CSharp(string name = "OnPlayerHurtSnippet") =>
+        new(HookId.From("Assembly-CSharp.dll", "BasePlayer", HurtSignature, name), name, "OnPlayerHurt", null, "Player",
+            "Assembly-CSharp.dll", "BasePlayer", HurtSignature, "hash4=", false, null, null, 3, "fp-2")
+        {
+            InjectionIndex = 7,
+            Mode = CSharpHookMode.Replace,
+            ReplaceCount = 4,
+            Source =
+            [
+                "if (Interface.CallHook(\"OnPlayerHurt\", this, amount) != null)",
+                "{",
+                "    return;",
+                "}",
+                ""
+            ],
+            Usings = ["Oxide.Core", "UnityEngine"],
+            Locals = [new SnippetLocal("amount", 2, "System.Single"), new SnippetLocal("source", 0, "System.String", "source")]
+        };
+
     public static InitOxideHook Init() =>
         new(HookId.From("Assembly-CSharp.dll", "Bootstrap/Nested", RunSignature, "InitOxide"), "InitOxide", "InitOxide", null, null,
             "Assembly-CSharp.dll", "Bootstrap/Nested", RunSignature, "hash3=", false, null, null, 0, null)
@@ -56,7 +75,7 @@ internal static class OpjSamples
         new("IPlayer", "Assembly-CSharp.dll", "BasePlayer", "Oxide.Core|Oxide.Core.Libraries.Covalence.IPlayer", false, null);
 
     /// <summary>
-    /// A layer with all hook kinds, a deprecated hook, a modifier and a new field; two assemblies.
+    /// A layer with Simple, Modify and Initialize Oxide hooks, a deprecated hook, a modifier and a new field; two assemblies.
     /// </summary>
     public static Layer Layer(string? argumentOverride = null) =>
         new("main", LayerRole.Base, false, "build-1234",

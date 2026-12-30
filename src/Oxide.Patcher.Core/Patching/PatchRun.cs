@@ -167,7 +167,7 @@ internal sealed partial class PatchRun
         if (!_input.Exists(path))
         {
             Report(DiagnosticCodes.OxideCoreUnavailable, Severity.Warning,
-                $"Oxide.Core was not found at '{path}'; Simple and Initialize Oxide hooks cannot be applied, Modify hooks still are.");
+                $"Oxide.Core was not found at '{path}'; Simple, Initialize Oxide and C# hooks cannot be applied, Modify hooks still are.");
 
             return;
         }

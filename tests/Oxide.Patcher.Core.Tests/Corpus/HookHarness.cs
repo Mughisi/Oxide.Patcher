@@ -56,8 +56,10 @@ public static class HookHarness
     /// <param name="oxideCoreInFolder">False keeps Oxide.Core out of the folder the loader reads, as when the project names it by a path of its own.</param>
     /// <param name="withoutInitialize">True builds Oxide.Core without <c>Interface.Initialize</c>.</param>
     /// <param name="leaveProtectedRegions">True runs the post-pass that moves early returns out of protected blocks on the written method.</param>
+    /// <param name="applier">The applier for hooks of its kind; null leaves only the appliers of Core.</param>
     /// <returns>The run.</returns>
-    public static HookHarnessRun Run(string csharpSource, string typeName, string methodName, IReadOnlyList<HookDefinition> hooks, bool withOxideCore = true, bool leaveProtectedRegions = false, Action<ILWeaver>? prepare = null, bool oxideCoreInFolder = true, bool withoutInitialize = false)
+    public static HookHarnessRun Run(string csharpSource, string typeName, string methodName, IReadOnlyList<HookDefinition> hooks, bool withOxideCore = true, bool leaveProtectedRegions = false, Action<ILWeaver>? prepare = null, bool oxideCoreInFolder = true, bool withoutInitialize = false,
+        IHookApplier? applier = null)
     {
         var store = new InMemoryAssemblyStore();
         store.Write("Harness.dll", CorpusCompiler.Compile(csharpSource, "Harness"));
@@ -84,8 +86,8 @@ public static class HookHarness
         var results = ImmutableArray.CreateBuilder<HookResult>();
         foreach (var hook in hooks)
         {
-            var applier = appliers.Single(a => a.HookType == hook.GetType());
-            var result = applier.Apply(hook, context);
+            var chosen = applier?.HookType == hook.GetType() ? applier : appliers.Single(a => a.HookType == hook.GetType());
+            var result = chosen.Apply(hook, context);
             results.Add(result);
             if (result.Outcome == HookOutcome.Failed)
             {

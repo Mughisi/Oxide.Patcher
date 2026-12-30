@@ -44,6 +44,14 @@ internal static class EditorCorpus
             InjectionIndex = 3,
         };
 
+    public static CSharpHook CSharp(string name, string assembly, string type, MethodSignature signature, params string[] source) =>
+        new(HookId.From(assembly, type, signature, name), name, name, null, null, assembly, type, signature, "hash=", false, null, null, 0, null)
+        {
+            InjectionIndex = 0,
+            Source = [.. source],
+            Usings = ["Oxide.Core"],
+        };
+
     public static SimpleHook PlayerHurt { get; } = Simple("OnPlayerHurt", Main, "BasePlayer", Hurt);
 
     public static ModifyHook PlayerInit { get; } = Modify("OnPlayerInit", Main, "BasePlayer", Init);

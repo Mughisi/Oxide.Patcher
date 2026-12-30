@@ -90,8 +90,8 @@ public sealed class DocsGenerator(PatchEngine patcher, ILocalNameSource? localNa
             sink.Report(new Diagnostic(
                 DiagnosticCodes.OxideCoreUnavailable,
                 Severity.Warning,
-                "Oxide.Core.dll is missing or unusable, so the documentation was made without patching the Simple hooks in: an argument that names a "
-                + "local a Simple hook adds cannot be resolved."));
+                "Oxide.Core.dll is missing or unusable, so the documentation was made without patching the Simple and C# hooks in: an argument that names a "
+                + "local one of them adds cannot be resolved."));
         }
 
         foreach (var diagnostic in report.Diagnostics)
@@ -105,7 +105,7 @@ public sealed class DocsGenerator(PatchEngine patcher, ILocalNameSource? localNa
 
     private static bool IsDocumented(HookDefinition hook, Dictionary<string, HookDefinition> hooksByName)
     {
-        if (hook.Flagged || hook is not (SimpleHook or ModifyHook) || hook.HookName == _neverCalledInPlugin)
+        if (hook.Flagged || hook is not (SimpleHook or ModifyHook or CSharpHook) || hook.HookName == _neverCalledInPlugin)
         {
             return false;
         }

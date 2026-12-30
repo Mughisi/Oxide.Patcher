@@ -187,7 +187,7 @@ public class EditorWindowTests
 
             // The kind filter offers the real HookKindFilter values.
             var kind = rig.Find<ComboBox>("Filter by kind");
-            Assert.Equal([HookKindFilter.All, HookKindFilter.Simple, HookKindFilter.Modify, HookKindFilter.InitializeOxide], kind.Items.Cast<HookKindFilter>());
+            Assert.Equal([HookKindFilter.All, HookKindFilter.Simple, HookKindFilter.Modify, HookKindFilter.InitializeOxide, HookKindFilter.CSharp], kind.Items.Cast<HookKindFilter>());
             kind.SelectedItem = HookKindFilter.Simple;
             await rig.SettleAsync();
             Assert.Equal(HookKindFilter.Simple, rig.ViewModel.HookList.KindFilter);

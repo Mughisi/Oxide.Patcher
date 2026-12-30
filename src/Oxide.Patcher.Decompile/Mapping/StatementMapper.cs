@@ -6,6 +6,7 @@ using ICSharpCode.Decompiler.Semantics;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Oxide.Patcher.Decompile.Models;
+using Oxide.Patcher.Patching.Weaving;
 using DebugPoint = ICSharpCode.Decompiler.DebugInfo.SequencePoint;
 using SwitchSection = ICSharpCode.Decompiler.CSharp.Syntax.SwitchSection;
 

@@ -137,6 +137,7 @@ internal static class OpjV1ExportShapes
                 SimpleHook s => (s.InjectionIndex, s.IndexBase, 0, 3),
                 ModifyHook m => (m.InjectionIndex, m.IndexBase, m.RemoveCount, m.Instructions.Length),
                 InitOxideHook i => (i.InjectionIndex, i.IndexBase, 0, 1),
+                CSharpHook c => (c.InjectionIndex, IndexBase.Modified, c.ReplaceCount, 1),
                 _ => throw new InvalidOperationException()
             };
             if (indexBase == IndexBase.Original)

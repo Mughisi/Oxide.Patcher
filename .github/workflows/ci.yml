@@ -39,12 +39,13 @@ jobs:
         if: runner.os == 'Windows'
         run: dotnet test --solution Oxide.Patcher.slnx -c Release --no-build --filter-not-class Oxide.Patcher.Golden.GoldenTests
 
-      # WPF cannot run on Ubuntu: it runs the Core, App and Decompile tests only; the Desktop tests run on Windows.
-      - name: Test (Core, App and Decompile)
+      # WPF cannot run on Ubuntu: it runs the Core, App, Authoring and Decompile tests only; the Desktop tests run on Windows.
+      - name: Test (Core, App, Authoring and Decompile)
         if: runner.os != 'Windows'
         run: |
           dotnet test --project tests/Oxide.Patcher.Core.Tests -c Release --no-build --filter-not-class Oxide.Patcher.Golden.GoldenTests
           dotnet test --project tests/Oxide.Patcher.App.Tests -c Release --no-build
+          dotnet test --project tests/Oxide.Patcher.Authoring.Tests -c Release --no-build
           dotnet test --project tests/Oxide.Patcher.Decompile.Tests -c Release --no-build
 
       # dotnet format loads the projects as Debug unless told otherwise. Only Release was built, and without the code generated from XAML

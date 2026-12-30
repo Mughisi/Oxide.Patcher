@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Collections.Immutable;
 using Oxide.Patcher.App.Models.Services;
 using Oxide.Patcher.Assemblies;
@@ -75,11 +74,12 @@ public sealed class UpdateCheckService : IUpdateCheckService
         var sameBuild = copies.Where(static copy => copy.State == OriginalCopyState.SameBuild).Select(static copy => (copy.Assembly, copy.Original));
         var input = new SameBuildSource(game, sameBuild);
         var options = new ReviewOptions(StaleOriginalPolicy.Refuse);
-        var review = await new GameUpdateReview().ReviewAsync(project, input, options, progress, ct).ConfigureAwait(false);
+        var appliers = HookAppliers.Create();
+        var review = await new GameUpdateReview(appliers, new Reanchorer(), new CandidateFinder()).ReviewAsync(project, input, options, progress, ct).ConfigureAwait(false);
         var verification = await new ProjectVerifier().VerifyAsync(project, input, progress, ct).ConfigureAwait(false);
 
         // What the stamper reports is why a hook got no fingerprint; the review already says what is wrong with such a hook.
-        var stamps = await Task.Run(() => FingerprintStamper.Stamp(project, input, new DiagnosticList(), ct), ct).ConfigureAwait(false);
+        var stamps = await Task.Run(() => FingerprintStamper.Stamp(appliers, project, input, new DiagnosticList(), ct), ct).ConfigureAwait(false);
 
         return Result(review, verification, stamps, copies);
     }
@@ -222,8 +222,8 @@ public sealed class UpdateCheckService : IUpdateCheckService
             return OriginalCopyState.Unreadable;
         }
 
-        var stamp = BuildStampOf(image);
-        var originalStamp = BuildStampOf(pristine);
+        var stamp = GameBuildDetector.StampOf(image);
+        var originalStamp = GameBuildDetector.StampOf(pristine);
         if (stamp != 0 && stamp == originalStamp)
         {
             return OriginalCopyState.SameBuild;
@@ -252,23 +252,5 @@ public sealed class UpdateCheckService : IUpdateCheckService
         {
             return null;
         }
-    }
-
-    /// <summary>
-    /// The <c>TimeDateStamp</c> of the PE header; 0 when there is none to read.
-    /// </summary>
-    private static uint BuildStampOf(ReadOnlySpan<byte> image)
-    {
-        if (image.Length < 0x40 || !image.StartsWith("MZ"u8))
-        {
-            return 0;
-        }
-
-        // The PE signature, the machine and the number of sections come before the stamp.
-        var header = BinaryPrimitives.ReadInt32LittleEndian(image[0x3C..]);
-
-        return header >= 0 && header <= image.Length - 12 && image[header..].StartsWith("PE\0\0"u8)
-            ? BinaryPrimitives.ReadUInt32LittleEndian(image[(header + 8)..])
-            : 0;
     }
 }

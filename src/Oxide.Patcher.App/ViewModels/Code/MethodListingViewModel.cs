@@ -648,6 +648,10 @@ public sealed partial class MethodListingViewModel : ObservableObject, IDisposab
                 index = init.InjectionIndex;
 
                 return true;
+            case CSharpHook csharp:
+                index = csharp.InjectionIndex;
+
+                return true;
             default:
                 index = 0;
 

@@ -26,7 +26,7 @@ namespace Oxide.Patcher.Verification.Review;
 public static class FingerprintStamper
 {
     /// <summary>
-    /// Computes the context fingerprints of the project's hooks against the assemblies of <paramref name="input"/>.
+    /// Computes the context fingerprints of the project's hooks against the assemblies of <paramref name="input"/>, without replaying C# hooks.
     /// </summary>
     /// <param name="project">The merged project.</param>
     /// <param name="input">Where the assemblies (and Oxide.Core, for replaying Simple and Initialize Oxide hooks) are read from; nothing is written.</param>
@@ -34,14 +34,29 @@ public static class FingerprintStamper
     /// <param name="ct">Cancels the stamping between hooks.</param>
     /// <returns>One entry per stamped hook, in manifest order and resolved hook order.</returns>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
-    public static ImmutableArray<(HookId Id, string Fingerprint)> Stamp(ResolvedProject project, IAssemblySource input, IDiagnosticSink diagnostics, CancellationToken ct = default)
+    public static ImmutableArray<(HookId Id, string Fingerprint)> Stamp(ResolvedProject project, IAssemblySource input, IDiagnosticSink diagnostics, CancellationToken ct = default) =>
+        Stamp(ReplayServices.DefaultAppliers(), project, input, diagnostics, ct);
+
+    /// <summary>
+    /// Computes the context fingerprints of the project's hooks against the assemblies of <paramref name="input"/>, replaying the hooks with other appliers.
+    /// </summary>
+    /// <param name="appliers">The appliers used to replay hooks (one per hook kind, as the engine has).</param>
+    /// <param name="project">The merged project.</param>
+    /// <param name="input">Where the assemblies (and Oxide.Core, for replaying the hooks that need it) are read from; nothing is written.</param>
+    /// <param name="diagnostics">Receives why hooks were not stamped and what the loader reported.</param>
+    /// <param name="ct">Cancels the stamping between hooks.</param>
+    /// <returns>One entry per stamped hook, in manifest order and resolved hook order.</returns>
+    /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
+    public static ImmutableArray<(HookId Id, string Fingerprint)> Stamp(IReadOnlyList<IHookApplier> appliers, ResolvedProject project, IAssemblySource input,
+        IDiagnosticSink diagnostics, CancellationToken ct = default)
     {
+        ArgumentNullException.ThrowIfNull(appliers);
         ArgumentNullException.ThrowIfNull(project);
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(diagnostics);
 
         var loader = new AssemblyLoader(input, diagnostics);
-        var services = ReplayServices.Create(HookApplierRegistry.Create(ReplayServices.DefaultAppliers()), project, input, loader, diagnostics);
+        var services = ReplayServices.Create(HookApplierRegistry.Create(appliers), project, input, loader, diagnostics);
         var stamped = ImmutableArray.CreateBuilder<(HookId, string)>();
         foreach (var manifest in project.Manifests.Where(m => !m.Hooks.IsDefaultOrEmpty))
         {
@@ -77,9 +92,10 @@ public static class FingerprintStamper
                 NotStamped(diagnostics, manifest.Hooks[position].Hook, reason);
             }
 
+            services.AddFields(manifest, assembly);
             foreach (var group in groups)
             {
-                StampMethod(assembly, group, manifest.Hooks, services, results, diagnostics, ct);
+                StampMethod(assembly, group, manifest, services, results, diagnostics, ct);
             }
 
             for (var i = 0; i < results.Length; i++)
@@ -94,9 +110,10 @@ public static class FingerprintStamper
         return stamped.ToImmutable();
     }
 
-    private static void StampMethod(Mono.Cecil.AssemblyDefinition assembly, MethodGroup group, ImmutableArray<ResolvedHook> hooks, ReplayServices services, string?[] results, IDiagnosticSink diagnostics, CancellationToken ct)
+    private static void StampMethod(Mono.Cecil.AssemblyDefinition assembly, MethodGroup group, ResolvedManifest manifest, ReplayServices services, string?[] results, IDiagnosticSink diagnostics, CancellationToken ct)
     {
-        var replay = MethodReplay.Begin(assembly, group.Method, services, out var problem);
+        var hooks = manifest.Hooks;
+        var replay = MethodReplay.Begin(assembly, manifest.Fields, group.Method, services, out var problem);
         if (replay is null)
         {
             foreach (var position in group.Positions)
@@ -141,7 +158,7 @@ public static class FingerprintStamper
 
             if (replay.Apply(hook) is { } reason)
             {
-                notReplayed.Add((hook.Name, index, reason));
+                notReplayed.Add((hook.Name, HookAnchors.ReplacesMethod(hook) ? 0 : index, reason));
             }
         }
     }

@@ -1,8 +1,8 @@
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Oxide.Patcher.Assemblies;
-using Oxide.Patcher.Decompile.Mapping;
 using Oxide.Patcher.Diagnostics;
+using Oxide.Patcher.Patching.Weaving;
 using Xunit;
 
 namespace Oxide.Patcher.Decompile.Tests;

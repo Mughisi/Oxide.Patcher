@@ -5,7 +5,7 @@ using Oxide.Patcher.App.Models.Hooks;
 namespace Oxide.Patcher.Desktop.Converters;
 
 /// <summary>
-/// The words of the kind filter of the hook list: <see cref="HookKindFilter.InitializeOxide"/> reads as two words.
+/// The words of the kind filter of the hook list: <see cref="HookKindFilter.InitializeOxide"/> reads as two words, <see cref="HookKindFilter.CSharp"/> as C#.
 /// </summary>
 [ValueConversion(typeof(HookKindFilter), typeof(string))]
 internal sealed class HookKindFilterLabelConverter : IValueConverter
@@ -17,6 +17,7 @@ internal sealed class HookKindFilterLabelConverter : IValueConverter
         HookKindFilter.Simple => "Simple",
         HookKindFilter.Modify => "Modify",
         HookKindFilter.InitializeOxide => "Initialize Oxide",
+        HookKindFilter.CSharp => "C#",
         _ => string.Empty,
     };
 

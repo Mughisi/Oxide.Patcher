@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
-namespace Oxide.Patcher.Decompile.Mapping;
+namespace Oxide.Patcher.Patching.Weaving;
 
 /// <summary>
 /// How many values are on the evaluation stack before each instruction of a body: a statement can only begin where there are none.
@@ -14,11 +14,19 @@ internal static class StackDepths
     /// </summary>
     /// <param name="body">The method body.</param>
     /// <returns>One depth per instruction, in body order.</returns>
-    public static ImmutableArray<int> Of(MethodBody body)
+    public static ImmutableArray<int> Of(MethodBody body) => Of(body.Method, body.Instructions, body.ExceptionHandlers);
+
+    /// <summary>
+    /// Computes the depths for a body that is not written back to its method yet, such as that of an <see cref="ILWeaver"/>.
+    /// </summary>
+    /// <param name="method">The method.</param>
+    /// <param name="instructions">The instructions of the body.</param>
+    /// <param name="handlers">The exception handlers of the body.</param>
+    /// <returns>One depth per instruction, in body order.</returns>
+    public static ImmutableArray<int> Of(MethodDefinition method, ICollection<Instruction> instructions, IEnumerable<ExceptionHandler> handlers)
     {
-        var instructions = body.Instructions;
         var atTarget = new Dictionary<Instruction, int>();
-        foreach (var handler in body.ExceptionHandlers)
+        foreach (var handler in handlers)
         {
             if (handler.TryStart is not null)
             {
@@ -46,7 +54,7 @@ internal static class StackDepths
             }
 
             result.Add(depth);
-            depth = instruction.OpCode.StackBehaviourPop is StackBehaviour.PopAll ? 0 : depth - Popped(instruction, body.Method) + Pushed(instruction);
+            depth = instruction.OpCode.StackBehaviourPop is StackBehaviour.PopAll ? 0 : depth - Popped(instruction, method) + Pushed(instruction);
             switch (instruction.Operand)
             {
                 case Instruction target:
@@ -70,7 +78,12 @@ internal static class StackDepths
         return result.MoveToImmutable();
     }
 
-    private static int Popped(Instruction instruction, MethodDefinition method)
+    /// <summary>
+    /// How many values an instruction takes from the stack; for one that empties it, such as <c>leave</c>, 0.
+    /// </summary>
+    /// <param name="instruction">The instruction.</param>
+    /// <param name="method">The method it is in.</param>
+    internal static int Popped(Instruction instruction, MethodDefinition method)
     {
         switch (instruction.OpCode.StackBehaviourPop)
         {

@@ -21,7 +21,7 @@ public enum ReviewStatus
     Moved,
 
     /// <summary>
-    /// The best position is unique but below the accept threshold: a person decides.
+    /// The best position is unique but below the accept threshold, or the method changed and the hook is C# code that replaces it or uses its locals: a person decides.
     /// </summary>
     LowConfidence,
 

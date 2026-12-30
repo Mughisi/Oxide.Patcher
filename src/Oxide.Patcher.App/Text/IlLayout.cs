@@ -65,9 +65,13 @@ public static class IlLayout
                 shortOperands[inserted[i].Index] = shortened;
             }
         }
-        var removed = own is ModifyHook modify && preview?.Own is { Outcome: HookOutcome.Applied } && ownRow is { } first
-            ? (From: first, To: Math.Min(rows.Length, first + Math.Max(0, modify.RemoveCount)))
-            : (From: 0, To: 0);
+        var removed = preview?.Own is not { Outcome: HookOutcome.Applied } ? (From: 0, To: 0) : (own, ownRow) switch
+        {
+            (CSharpHook { Mode: CSharpHookMode.ReplaceBody }, _) => (From: 0, To: rows.Length),
+            (ModifyHook modify, { } first) => (From: first, To: Math.Min(rows.Length, first + Math.Max(0, modify.RemoveCount))),
+            (CSharpHook { Mode: CSharpHookMode.Replace } csharp, { } first) => (From: first, To: Math.Min(rows.Length, first + Math.Max(0, csharp.ReplaceCount))),
+            _ => (From: 0, To: 0),
+        };
         var insertedAt = inserted.ToDictionary(static instruction => instruction.Index);
 
         // In the order of the body the shown hook makes; the number it shows for a position of that body is what a branch of an inserted instruction needs.

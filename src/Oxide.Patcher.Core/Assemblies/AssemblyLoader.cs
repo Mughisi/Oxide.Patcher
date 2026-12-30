@@ -21,6 +21,7 @@ public sealed class AssemblyLoader
     private readonly IDiagnosticSink _diagnostics;
     private readonly SourceAssemblyResolver _resolver;
     private readonly Dictionary<string, AssemblyDefinition?> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<AssemblyDefinition, byte[]> _images = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<string> _suspect = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
 
@@ -88,6 +89,57 @@ public sealed class AssemblyLoader
             _cache[key] = assembly;
 
             return assembly;
+        }
+    }
+
+    /// <summary>
+    /// The bytes a loaded assembly was read from.
+    /// </summary>
+    /// <param name="assembly">An assembly <see cref="LoadOriginal"/> returned.</param>
+    /// <returns>The bytes, which must not be changed; null for an assembly this loader did not load.</returns>
+    internal byte[]? ImageOf(AssemblyDefinition assembly)
+    {
+        lock (_gate)
+        {
+            return _images.GetValueOrDefault(assembly);
+        }
+    }
+
+    /// <summary>
+    /// Reads the files the game's assemblies can refer to: the dll files of the folder, then those of a .NET runtime inside it. A file with a pristine copy
+    /// is read from that copy, so that an earlier patch run changes nothing here, unless the two are of different builds of the game (<see cref="GameBuildDetector.StampOf"/>):
+    /// the copy is then left from before an update. The copies themselves are not listed.
+    /// </summary>
+    /// <returns>The bytes of each file, .NET assembly or not; a file that cannot be read is left out.</returns>
+    internal IEnumerable<byte[]> ReadReferences()
+    {
+        foreach (var name in _resolver.EnumerateLibraries().Where(static name => !IsOriginalName(name)))
+        {
+            var file = TryReadFile(name);
+            var original = OriginalName(name);
+            var pristine = _source.Exists(original) ? TryReadFile(original) : null;
+            if ((pristine is null || AreOfDifferentBuilds(file, pristine) ? file : pristine) is { } image)
+            {
+                yield return image;
+            }
+        }
+    }
+
+    // Two stamps that differ. A file without one can be of any build.
+    private static bool AreOfDifferentBuilds(byte[]? file, byte[] pristine) =>
+        file is not null && GameBuildDetector.StampOf(file) is var stamp and not 0 && GameBuildDetector.StampOf(pristine) is var original and not 0 && stamp != original;
+
+    private byte[]? TryReadFile(string name)
+    {
+        try
+        {
+            using var stream = _source.OpenRead(name);
+
+            return AssemblyReading.ReadAll(stream);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
         }
     }
 
@@ -194,7 +246,7 @@ public sealed class AssemblyLoader
             }
         }
 
-        _resolver.Register(assembly);
+        Keep(assembly, image!);
 
         return assembly;
     }
@@ -230,9 +282,15 @@ public sealed class AssemblyLoader
             }
         }
 
-        _resolver.Register(original);
+        Keep(original, originalImage!);
 
         return original;
+    }
+
+    private void Keep(AssemblyDefinition assembly, byte[] image)
+    {
+        _images[assembly] = image;
+        _resolver.Register(assembly);
     }
 
     /// <summary>

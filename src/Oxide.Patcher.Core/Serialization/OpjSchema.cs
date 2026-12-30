@@ -27,7 +27,8 @@ internal static class OpjSchema
     [
         ("Simple", typeof(SimpleHook)),
         ("Modify", typeof(ModifyHook)),
-        ("InitOxide", typeof(InitOxideHook))
+        ("InitOxide", typeof(InitOxideHook)),
+        ("CSharp", typeof(CSharpHook))
     ];
 
     private static readonly JsonReaderOptions _readerOptions = new()

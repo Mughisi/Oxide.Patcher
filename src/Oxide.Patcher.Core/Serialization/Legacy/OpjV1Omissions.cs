@@ -176,7 +176,7 @@ internal sealed class OpjV1Omissions
     // may count: operands and arguments always count the body and the locals as they are.
     private static bool DependsOn(HookDefinition hook, HookDefinition missing) =>
         !IsOriginal(hook)
-        || missing is ModifyHook { RemoveCount: > 0 }
+        || missing is ModifyHook { RemoveCount: > 0 } or CSharpHook { Mode: not CSharpHookMode.Insert }
         || CountsInstructions(hook)
         || (CountsLocals(hook) && MayAddLocals(missing));
 

@@ -14,7 +14,7 @@ internal sealed class DocsHookBuilder(ArgumentResolver resolver, ModifyArgumentA
     /// <summary>
     /// Builds the documentation.
     /// </summary>
-    /// <param name="hook">A Simple or Modify hook.</param>
+    /// <param name="hook">A Simple, Modify or C# hook.</param>
     /// <param name="method">The hooked method.</param>
     /// <returns>The documentation; when an argument refers to something the method does not have, its <see cref="DocsHook.Error"/> says what.</returns>
     public DocsHook Build(HookDefinition hook, MethodDefinition method)
@@ -25,6 +25,8 @@ internal sealed class DocsHookBuilder(ArgumentResolver resolver, ModifyArgumentA
         {
             SimpleHook simple => BuildSimple(simple, method, documented),
             ModifyHook modify => BuildModify(modify, method, documented),
+            // What the hook passes and takes back is only written in its code, which Start has already copied.
+            CSharpHook => documented,
             _ => documented with { Error = $"Hooks of kind {hook.GetType().Name} are not documented." }
         };
     }
@@ -40,13 +42,19 @@ internal sealed class DocsHookBuilder(ArgumentResolver resolver, ModifyArgumentA
 
         return new DocsHook
         {
-            Type = hook is ModifyHook ? DocsHookType.Modify : DocsHookType.Simple,
+            Type = hook switch
+            {
+                ModifyHook => DocsHookType.Modify,
+                CSharpHook => DocsHookType.CSharp,
+                _ => DocsHookType.Simple
+            },
             Name = hook.Name,
             HookName = hook.HookName,
             HookDescription = hook.Description,
             TargetType = backtick > 0 ? hook.TypeName[..backtick] : hook.TypeName,
             Category = hook.Category,
-            ReturnBehavior = hook is SimpleHook simple ? simple.ReturnBehavior : ReturnBehavior.Continue
+            ReturnBehavior = hook is SimpleHook simple ? simple.ReturnBehavior : ReturnBehavior.Continue,
+            Source = hook is CSharpHook csharp ? string.Join('\n', csharp.Source) : null
         };
     }
 

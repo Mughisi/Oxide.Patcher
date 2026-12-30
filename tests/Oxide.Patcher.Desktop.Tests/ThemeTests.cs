@@ -39,6 +39,7 @@ public partial class ThemeTests
         "Brush.Chip.Simple",
         "Brush.Chip.Modify",
         "Brush.Chip.InitOxide",
+        "Brush.Chip.CSharp",
         "Brush.CaptionCloseHover",
         "Brush.InjectionRow",
         "Brush.WarningSoft",
@@ -233,7 +234,7 @@ public partial class ThemeTests
             Assert.True(Sum(Color(dark, "Brush.Surface")) < 3 * 64);
             Assert.True(Sum(Color(dark, "Brush.Text")) > 3 * 180);
             Assert.True(Sum(Color(dark, "Brush.Text")) > Sum(Color(dark, "Brush.TextMuted")));
-            Assert.Equal(3, new[] { "Brush.Chip.Simple", "Brush.Chip.Modify", "Brush.Chip.InitOxide" }.Select(key => Color(dark, key)).Distinct().Count());
+            Assert.Equal(4, new[] { "Brush.Chip.Simple", "Brush.Chip.Modify", "Brush.Chip.InitOxide", "Brush.Chip.CSharp" }.Select(key => Color(dark, key)).Distinct().Count());
             Assert.StartsWith("Consolas", ((FontFamily)dark["Font.Mono"]).Source, StringComparison.Ordinal);
         });
     }

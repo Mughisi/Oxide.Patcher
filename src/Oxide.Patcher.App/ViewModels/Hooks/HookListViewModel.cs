@@ -527,6 +527,7 @@ public sealed partial class HookListViewModel : ObservableObject, IDisposable
             HookKindFilter.Simple => row.Kind == HookKind.Simple,
             HookKindFilter.Modify => row.Kind == HookKind.Modify,
             HookKindFilter.InitializeOxide => row.Kind == HookKind.InitializeOxide,
+            HookKindFilter.CSharp => row.Kind == HookKind.CSharp,
             _ => false,
         };
         if (!kindMatches || (FailedOnly && !row.Failed))

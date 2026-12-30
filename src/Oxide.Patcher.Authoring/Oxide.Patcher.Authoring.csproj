@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Oxide.Patcher.Authoring</RootNamespace>
+    <AssemblyName>Oxide.Patcher.Authoring</AssemblyName>
+    <Description>UI-free C# hook authoring of Oxide Patcher: compiles a hook written in C# against the target assembly and weaves it into the game method.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Oxide.Patcher.Authoring.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Oxide.Patcher.Core\Oxide.Patcher.Core.csproj" />
+  </ItemGroup>
+
+</Project>

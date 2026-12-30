@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using Mono.Cecil.Cil;
 using Oxide.Patcher.App.Models.Editing;
+using Oxide.Patcher.App.Support;
 using Oxide.Patcher.Models;
 using Oxide.Patcher.Patching;
 using Oxide.Patcher.Serialization.Legacy;
@@ -523,6 +524,7 @@ public sealed class HookEditsTests
         Assert.Equal(HookKind.Simple, HookEdits.KindOf(Simple("A")));
         Assert.Equal(HookKind.Modify, HookEdits.KindOf(Modify("B")));
         Assert.Equal(HookKind.InitializeOxide, HookEdits.KindOf(InitOxide()));
+        Assert.Equal(HookKind.CSharp, HookEdits.KindOf(EditorCorpus.CSharp("C", "A.dll", "T", EditorCorpus.Init)));
     }
 
     [Fact]

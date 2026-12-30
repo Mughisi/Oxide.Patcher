@@ -192,9 +192,9 @@ public abstract partial class HookEditorViewModel : ObservableObject, INotifyDat
     public bool IsModifyKind => Kind == HookKind.Modify;
 
     /// <summary>
-    /// Whether the hook is of a kind that can be converted: every kind but Initialize Oxide.
+    /// Whether the hook is of a kind that can be converted: Simple and Modify.
     /// </summary>
-    public bool HasKindChoice => Kind != HookKind.InitializeOxide;
+    public bool HasKindChoice => Kind is HookKind.Simple or HookKind.Modify;
 
     /// <summary>
     /// The layer the hook comes from.
@@ -536,6 +536,7 @@ public abstract partial class HookEditorViewModel : ObservableObject, INotifyDat
     {
         HookKind.Simple => "Simple",
         HookKind.Modify => "Modify",
+        HookKind.CSharp => "C#",
         _ => "Initialize Oxide",
     };
 
@@ -948,6 +949,7 @@ public abstract partial class HookEditorViewModel : ObservableObject, INotifyDat
             {
                 HookKind.Simple => HookEdits.UpdateSimple(project, Id, hook => hook with { InjectionIndex = place.Index, IndexBase = place.Base }),
                 HookKind.Modify => HookEdits.UpdateModify(project, Id, hook => hook with { InjectionIndex = place.Index, IndexBase = place.Base }),
+                HookKind.CSharp => HookEdits.UpdateCSharp(project, Id, hook => hook with { InjectionIndex = place.Index }),
                 _ => HookEdits.UpdateInitOxide(project, Id, hook => hook with { InjectionIndex = place.Index, IndexBase = place.Base }),
             },
             _ => TakePlace());
